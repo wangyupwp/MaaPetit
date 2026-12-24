@@ -1,4 +1,4 @@
-//! Desktop-only plaintext boundary. The OS store holds one verified 256-bit key per
+//! Desktop-only plaintext boundary. The platform protects one verified 256-bit key per
 //! project, so large templates and old snapshots don't need separate credentials.
 mod crypto;
 mod fields;
@@ -42,13 +42,13 @@ pub const LEGACY_PREACTION_KEY: &str = "__legacy_preaction__";
 pub const LEGACY_PREACTION_INDEX_PREFIX: &str = "__legacy_preaction_idx_";
 const LEGACY_CHANNEL_INDEX_PREFIX: &str = "__legacy_channel_idx_";
 
-pub(super) const INVALID: &str = "无法验证配置密文，请检查系统凭据库或恢复原配置";
-const UNAVAILABLE: &str = "系统凭据库中的配置密钥不可用";
+pub(super) const INVALID: &str = "无法验证配置密文，请检查本机密钥或恢复原配置";
+const UNAVAILABLE: &str = "本机配置密钥不可用";
 const MIXED_KEY_MSG: &str =
-    "当前配置包含其他账户加密的敏感项，无法混合写入新密钥；请先删除锁定项或重置已锁定的加密配置";
-const LOCKED_DELETE_MSG: &str = "WebUI 无权删除包含其他账户加密配置的项，请在桌面端操作";
+    "当前配置包含无法解密的敏感项，无法混合写入新密钥，请先恢复原密钥";
+const LOCKED_DELETE_MSG: &str = "WebUI 无权删除包含锁定配置的项，请在桌面端操作";
 const STALE_DEGRADED_MSG: &str =
-    "系统凭据库已恢复，请重新加载配置后再保存，避免覆盖已恢复的加密凭据";
+    "配置密钥已恢复，请重新加载配置后再保存，避免覆盖已恢复的加密凭据";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

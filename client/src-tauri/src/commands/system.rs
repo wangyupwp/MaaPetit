@@ -8,8 +8,102 @@ use maapetit_app::prepare::DesktopStartupQueue;
 use maapetit_core::{self as runtime, MouseHotkeyBinding, SystemInfo, WebView2DirInfo};
 use maapetit_maa::{EventBus, FailureNotice, MaaState};
 
+#[cfg(windows)]
+fn game_binary(path: &std::path::Path) -> bool {
+    path.is_absolute()
+        && path
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("PetitPlanet.exe"))
+        && path.is_file()
+        && path.parent().is_some_and(|dir| {
+            dir.join("PetitPlanet_Data").is_dir() && dir.join("UnityPlayer.dll").is_file()
+        })
+}
+
+#[cfg(windows)]
+fn installed_game() -> Option<std::path::PathBuf> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let hyp = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\miHoYo\HYP")
+        .ok()?;
+    for key in hyp.enum_keys().flatten() {
+        let Ok(game) = hyp.open_subkey(format!(r"{key}\hyg_cn")) else {
+            continue;
+        };
+        let Ok(folder) = game.get_value::<String, _>("GameInstallPath") else {
+            continue;
+        };
+        let exe = std::path::PathBuf::from(folder).join("PetitPlanet.exe");
+        if game_binary(&exe) {
+            return Some(exe);
+        }
+    }
+    None
+}
+
+// Desktop IPC only. Never accept a command, path or arguments from the webview.
+#[tauri::command]
+pub async fn launch_petit_planet(app: tauri::AppHandle) -> Result<&'static str, String> {
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("unsupported".into())
+    }
+    #[cfg(windows)]
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        let exe = match installed_game() {
+            Some(path) => path,
+            None => {
+                let Some(file) = app
+                    .dialog()
+                    .file()
+                    .add_filter("PetitPlanet.exe", &["exe"])
+                    .blocking_pick_file()
+                else {
+                    return Ok("cancelled");
+                };
+                let path = file.into_path().map_err(|_| "invalid".to_string())?;
+                if !game_binary(&path) {
+                    return Err("invalid".to_string());
+                }
+                path
+            }
+        };
+        if maapetit_platform::check_process_running(&exe.to_string_lossy()) {
+            return Ok("running");
+        }
+        std::process::Command::new(&exe)
+            .current_dir(exe.parent().ok_or("invalid")?)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok("started")
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The desktop owns at most one serving task.
 type Web = std::sync::Mutex<Option<maapetit_web::ServerHandle>>;
+type Frpc = Arc<std::sync::Mutex<maapetit_web::frpc::Controller>>;
+
+#[tauri::command]
+pub async fn frpc_control(
+    controller: State<'_, Frpc>,
+    action: String,
+    settings: Option<maapetit_web::frpc::Settings>,
+    token: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let controller = controller.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        controller
+            .lock()
+            .map_err(|_| "FRPC lock")?
+            .command(&action, settings, token)
+    })
+    .await
+    .map_err(|_| "FRPC worker".to_string())?
+}
 
 fn listener(state: &Web) -> Option<(u16, bool)> {
     state.lock().ok()?.as_ref()?.listener()
@@ -19,6 +113,11 @@ fn listener(state: &Web) -> Option<(u16, bool)> {
 ///
 /// 各子步骤均幂等，可安全在 `restart_app`、`restart_as_admin` 与 `RunEvent::Exit` 中重复调用。
 pub fn cleanup_before_exit(app_handle: &tauri::AppHandle) {
+    if let Some(controller) = app_handle.try_state::<Frpc>() {
+        if let Ok(mut controller) = controller.lock() {
+            controller.shutdown();
+        }
+    }
     #[cfg(target_os = "macos")]
     {
         let _ = app_handle.hide();
@@ -443,7 +542,10 @@ fn render_pairing_qr_data_url(url: &str) -> Result<String, String> {
     if url.is_empty() || url.len() > 256 || !url.is_ascii() {
         return Err("Invalid pairing URL length or encoding".into());
     }
-    if url.chars().any(|ch| ch.is_control() || ch.is_whitespace() || ch == '\\') {
+    if url
+        .chars()
+        .any(|ch| ch.is_control() || ch.is_whitespace() || ch == '\\')
+    {
         return Err("Invalid pairing URL characters".into());
     }
     let Some(rest) = url

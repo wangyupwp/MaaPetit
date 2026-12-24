@@ -354,7 +354,7 @@ b45533e931f80f633a7b4e07b6b6cec1407781bf854df9098782414f63a68224  MaaPetit-v0.1.
 badhash  MaaPetit-v0.1.16-bad.zip
 4ff7eb6150637a2c3b73986f9d5159cb99800bca5b5efd03a18ad1d15e1f1f0a  ../evil.zip
 ";
-        let release = parse_sha256sums_release("architect9331", "MaaPetit", "v0.1.16", sample)
+        let release = parse_sha256sums_release("wangyupwp", "MaaPetit", "v0.1.16", sample)
             .expect("should parse valid entries");
         assert_eq!(release.tag_name, "v0.1.16");
         assert!(!release.prerelease);
@@ -365,7 +365,7 @@ badhash  MaaPetit-v0.1.16-bad.zip
         );
         assert_eq!(
             release.assets[1].browser_download_url,
-            "https://github.com/architect9331/MaaPetit/releases/download/v0.1.16/MaaPetit-v0.1.16-win-x86_64.zip"
+            "https://github.com/wangyupwp/MaaPetit/releases/download/v0.1.16/MaaPetit-v0.1.16-win-x86_64.zip"
         );
         assert_eq!(
             release.assets[1].digest.as_deref(),
@@ -377,7 +377,7 @@ badhash  MaaPetit-v0.1.16-bad.zip
     fn marks_beta_tag_as_prerelease() {
         let sample = "4ff7eb6150637a2c3b73986f9d5159cb99800bca5b5efd03a18ad1d15e1f1f0a  MaaPetit-v0.1.17-beta.1-win-x86_64.zip\n";
         let release =
-            parse_sha256sums_release("architect9331", "MaaPetit", "v0.1.17-beta.1", sample)
+            parse_sha256sums_release("wangyupwp", "MaaPetit", "v0.1.17-beta.1", sample)
                 .expect("should parse beta tag");
         assert!(release.prerelease);
     }
@@ -396,7 +396,7 @@ badhash  MaaPetit-v0.1.16-bad.zip
             "HTTPS://GH-PROXY.ORG".to_string(),
             "https://mirror.example.com/prefix/".to_string(),
         ];
-        let api_url = "https://api.github.com/repos/architect9331/MaaPetit/releases?per_page=20";
+        let api_url = "https://api.github.com/repos/wangyupwp/MaaPetit/releases?per_page=20";
         let asset_url = format!(
             "https://github.com/{}/releases/download/v1.0.0/MaaPetit-v1.0.0-win-x86_64.zip",
             CONFIG.repository

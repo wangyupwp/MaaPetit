@@ -346,6 +346,23 @@ def stage_maafw_from_wheels(site_packages: Path, output: Path, maafw_ver: str) -
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def stage_frpc(output: Path) -> None:
+    """Ship only the pinned client and its Apache license, never the server."""
+    name = "frp_0.72.1_windows_amd64"
+    artifact = {
+        "name": name + ".zip",
+        "url": f"https://github.com/fatedier/frp/releases/download/v0.72.1/{name}.zip",
+        "sha256": "a84999c49c57a6a984b294b569b4432529a526d3772e213da21eb8a2802f4e25",
+    }
+    target = output / "frp"
+    target.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(download(artifact)) as archive:
+        for member in ("frpc.exe", "LICENSE"):
+            (target / member).write_bytes(archive.read(f"{name}/{member}"))
+    if sha256(target / "frpc.exe") != "2963409d1b4cdc60b00b36993fae695b2de2c5bebeafec6fdafc7b2c57094583":
+        raise ValueError("FRPC binary checksum mismatch")
+
+
 def prepare(output: Path, *, verify: bool = True, clean: bool = False) -> Path:
     if platform.system() != "Windows" or platform.machine().lower() not in ("amd64", "x86_64"):
         raise RuntimeError("This runtime targets Windows x64 only")
@@ -370,6 +387,7 @@ def prepare(output: Path, *, verify: bool = True, clean: bool = False) -> Path:
     install_locked_wheels(site_packages, py_ver, "x86_64-pc-windows-msvc")
     stage_maafw_from_wheels(site_packages, output, maafw_ver)
     copy_runtime_assets(output)
+    stage_frpc(output)
     shutil.copy2(ROOT / "build/runtime.lock.json", output / "runtime-manifest.json")
     verify_runtime(output)
     print(f"Runtime prepared: {output}", flush=True)

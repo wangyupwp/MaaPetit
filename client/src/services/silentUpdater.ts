@@ -237,16 +237,15 @@ export async function checkForSilentUpdate(force = false, onFailure?: () => void
   if (!force && Date.now() - lastBackgroundCheck < 60_000) {
     return;
   }
-  const channel = state.mirrorChyanSettings.channel;
   const id = ++checkId;
   lastBackgroundCheck = Date.now();
   clearMacInstallFailure();
   state.setUpdateCheckLoading(true);
   try {
     const result = await checkAndPrepareDownload({
-      resourceId: project.mirrorchyan_rid || '',
+      // GitHub lists all published versions without a channel-specific version pin.
+      resourceId: project.github ? '' : project.mirrorchyan_rid || '',
       currentVersion: project.version,
-      channel,
       userAgent: 'MaaPetit',
       githubUrl: project.github,
       proxyUrl: state.proxySettings?.url,
@@ -255,7 +254,6 @@ export async function checkForSilentUpdate(force = false, onFailure?: () => void
     const current = useAppStore.getState();
     if (
       id !== checkId
-      || current.mirrorChyanSettings.channel !== channel
       || ['downloading', 'completed'].includes(current.downloadStatus)
       || applying
     ) {

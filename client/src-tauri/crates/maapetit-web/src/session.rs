@@ -121,6 +121,10 @@ struct Registry {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Active {
     id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    public_hash: Option<String>,
+    #[serde(skip)]
+    pending: Option<Pending>,
     device: String,
     paired_at: u64,
     #[serde(skip, default = "revocation")]
@@ -245,7 +249,9 @@ impl Sessions {
             .map(|(key, v)| SessionInfo {
                 id: v.id.clone(),
                 device: v.device.clone(),
-                current: Some(key) == caller.as_ref(),
+                current: caller
+                    .as_ref()
+                    .is_some_and(|hash| hash == key || v.public_hash.as_ref() == Some(hash)),
                 paired_at: v.paired_at,
             })
             .collect();
@@ -311,6 +317,8 @@ impl Sessions {
                 verifier(&session),
                 Active {
                     id: secret(),
+                    public_hash: None,
+                    pending: None,
                     device: device.chars().take(128).collect(),
                     paired_at: SystemTime::now()
                         .duration_since(UNIX_EPOCH)
@@ -332,15 +340,28 @@ impl Sessions {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.update(&mut registry, |active| {
-            active.remove(&verifier(key));
+            let hash = verifier(key);
+            active.retain(|k, v| *k != hash && v.public_hash.as_ref() != Some(&hash));
         })
     }
+    #[cfg(test)]
     fn lease(&self, key: &str) -> Option<Lease> {
+        self.scoped_lease(key, false)
+    }
+    fn scoped_lease(&self, key: &str, public: bool) -> Option<Lease> {
         let state = self
             .registry
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let active = state.active.get(&verifier(key))?;
+        let hash = verifier(key);
+        let active = if public {
+            state
+                .active
+                .values()
+                .find(|v| v.public_hash.as_ref() == Some(&hash))?
+        } else {
+            state.active.get(&hash)?
+        };
         Some(Lease {
             device_id: active.id.clone(),
             revoked: active.tx.subscribe(),
@@ -385,9 +406,23 @@ pub(super) async fn require(
     next: Next,
 ) -> axum::response::Response {
     let key = credential(request.headers());
-    let Some(lease) = key.and_then(|key| state.sessions.lease(key)) else {
+    let public = request.extensions().get::<PublicRequest>().is_some();
+    let Some(lease) = key.and_then(|key| state.sessions.scoped_lease(key, public)) else {
+        if public {
+            return (
+                StatusCode::UNAUTHORIZED,
+                [
+                    ("x-maapetit-pairing", "lan-only"),
+                    ("cache-control", "no-store"),
+                ],
+            )
+                .into_response();
+        }
         return StatusCode::UNAUTHORIZED.into_response();
     };
+    let offer = request.uri().path() == "/heartbeat"
+        && request.extensions().get::<trusted_proxy::Proxy>().is_some()
+        && !request.headers().contains_key(header::AUTHORIZATION);
     let access = Access::new(&request, &lease);
     let path = request.uri().path();
     let is_revoke = path == "/sessions/revoke";
@@ -421,12 +456,189 @@ pub(super) async fn require(
         next.run(request).await
     };
 
+    if offer && response.status().is_success() {
+        response
+            .headers_mut()
+            .insert("x-maapetit-handoff", HeaderValue::from_static("1"));
+    }
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
+#[derive(Clone)]
+pub(super) struct PublicRequest;
+
+#[derive(Clone)]
+struct Pending {
+    hash: String,
+    origin: String,
+    until: Instant,
+}
+
+impl Sessions {
+    fn prepare_public(&self, key: &str, origin: &str) -> Option<String> {
+        let mut registry = self
+            .registry
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let active = registry.active.get_mut(&verifier(key))?;
+        if active.public_hash.is_some() {
+            return None;
+        }
+        let ticket = secret();
+        active.pending = Some(Pending {
+            hash: verifier(&ticket),
+            origin: origin.to_owned(),
+            until: Instant::now() + Duration::from_secs(60),
+        });
+        Some(ticket)
+    }
+
+    fn accept_public(&self, ticket: &str, origin: &str) -> Result<String, StatusCode> {
+        let hash = verifier(ticket);
+        let mut registry = self
+            .registry
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (id, active) = registry
+            .active
+            .iter_mut()
+            .find(|(_, active)| {
+                active.pending.as_ref().is_some_and(|p| {
+                    p.origin == origin
+                        && p.until > Instant::now()
+                        && bool::from(p.hash.as_bytes().ct_eq(hash.as_bytes()))
+                })
+            })
+            .ok_or(StatusCode::FORBIDDEN)?;
+        let id = id.clone();
+        active.pending = None;
+        let key = secret();
+        self.update(&mut registry, |devices| {
+            // The registry lock covers both ticket consumption and atomic persistence.
+            devices.get_mut(&id).expect("locked device").public_hash = Some(verifier(&key));
+        })
+        .map_err(storage_error)?;
+        Ok(key)
+    }
+}
+
+// This route is behind both the direct-peer gate and normal LAN session authentication.
+pub(super) async fn prepare(
+    State(state): State<WebState>,
+    proxy: Option<axum::Extension<trusted_proxy::Proxy>>,
+    headers: HeaderMap,
+) -> axum::response::Response {
+    let Some(axum::Extension(proxy)) = proxy else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    if headers.contains_key(header::AUTHORIZATION)
+        || headers.get_all(header::ORIGIN).iter().count() != 1
+        || origin != format!("http://{host}")
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match credential(&headers).and_then(|key| state.sessions.prepare_public(key, origin)) {
+        Some(ticket) => Json(serde_json::json!({
+            "target": proxy.origin,
+            "ticket": ticket,
+        }))
+        .into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct Transfer {
+    ticket: String,
+}
+
+// Only this top-level form POST accepts the original LAN Origin on the HTTPS endpoint.
+// No device creation, redirect target or session identifier is accepted from the form.
+pub(super) async fn accept(
+    State(state): State<WebState>,
+    public: Option<axum::Extension<PublicRequest>>,
+    headers: HeaderMap,
+    axum::Form(form): axum::Form<Transfer>,
+) -> axum::response::Response {
+    let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    if public.is_none()
+        || form.ticket.len() != 43
+        || headers.get_all(header::ORIGIN).iter().count() != 1
+        || headers
+            .get("sec-fetch-mode")
+            .is_some_and(|v| v != "navigate")
+        || headers
+            .get("sec-fetch-dest")
+            .is_some_and(|v| v != "document")
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let origin = origin.to_owned();
+    let sessions = state.sessions.clone();
+    match tokio::task::spawn_blocking(move || sessions.accept_public(&form.ticket, &origin)).await {
+        Ok(Ok(key)) => (
+            StatusCode::SEE_OTHER,
+            [
+                (header::LOCATION, HeaderValue::from_static("/")),
+                (header::SET_COOKIE, cookie(&key)),
+                (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+            ],
+        )
+            .into_response(),
+        Ok(Err(status)) => status.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
 /// Pairing is deliberately separate from protected business routes.
+// FRP terminates TCP on the LAN. Its peer must never count as a direct LAN device,
+// even for raw tunnel traffic without forwarding headers.
+pub(super) async fn direct_pairing_only(
+    State((allow_lan, tunnel)): State<(bool, Option<IpAddr>)>,
+    request: Request,
+    next: Next,
+) -> axum::response::Response {
+    if request.extensions().get::<PublicRequest>().is_some() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(peer) = request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<SocketAddr>>()
+    else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let ip = peer.0.ip().to_canonical();
+    let private = match ip {
+        IpAddr::V4(v4) => v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            first & 0xfe00 == 0xfc00 || first & 0xffc0 == 0xfe80
+        }
+    };
+    let forwarded = request.headers().keys().any(|name| {
+        matches!(name.as_str(), "forwarded" | "via" | "x-real-ip")
+            || name.as_str().starts_with("x-forwarded-")
+    });
+    if forwarded
+        || tunnel.is_some_and(|addr| addr.to_canonical() == ip)
+        || !(ip.is_loopback() || (allow_lan && private))
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(request).await
+}
+
 pub(super) async fn login(
     State(state): State<WebState>,
     headers: HeaderMap,
@@ -626,6 +838,282 @@ mod tests {
         };
         tokio::join!(timeout, heartbeat);
         assert_eq!(start.elapsed().as_secs(), 150);
+    }
+
+    #[tokio::test]
+    async fn transfer_expires_and_revocation_invalidates_pending_and_persisted_access() {
+        let sessions = Sessions::default();
+        let origin = "http://192.168.1.50:12701";
+        let lan = sessions.redeem(&sessions.issue(), "browser").unwrap();
+        let expired = sessions.prepare_public(&lan, origin).unwrap();
+        {
+            let mut registry = sessions.registry.lock().unwrap();
+            let device = registry.active.values_mut().next().unwrap();
+            device.pending.as_mut().unwrap().until = Instant::now();
+        }
+        assert!(sessions.accept_public(&expired, origin).is_err());
+        let pending = sessions.prepare_public(&lan, origin).unwrap();
+        sessions.revoke("all").unwrap();
+        assert!(sessions.accept_public(&pending, origin).is_err());
+        let lan = sessions.redeem(&sessions.issue(), "second").unwrap();
+        let ticket = sessions.prepare_public(&lan, origin).unwrap();
+        let public = sessions.accept_public(&ticket, origin).unwrap();
+        assert!(sessions.prepare_public(&lan, origin).is_none());
+        assert!(sessions.scoped_lease(&public, false).is_none());
+        assert!(sessions.scoped_lease(&lan, true).is_none());
+        assert!(sessions.scoped_lease(&public, true).is_some());
+        assert!(sessions.list(Some(&public)).devices[0].current);
+        sessions.logout_key(&public).unwrap();
+        assert!(sessions.lease(&lan).is_none());
+        assert!(sessions.scoped_lease(&public, true).is_none());
+    }
+
+    #[tokio::test]
+    async fn builtin_ingress_cannot_pair_even_with_a_loopback_host() {
+        let sessions = Arc::new(Sessions::default());
+        let mut host = state(sessions.clone());
+        host.allow_lan_access = true;
+        let proxy = trusted_proxy::Proxy::new("web.example.org", "127.0.0.1").unwrap();
+        let api = router_with_proxy(host, None)
+            .layer(axum::Extension(frpc::Ingress(proxy)))
+            .layer(axum::Extension(axum::extract::ConnectInfo(
+                "127.0.0.1:48111".parse::<SocketAddr>().unwrap(),
+            )));
+        let code = sessions.issue();
+        for (host, origin) in [
+            ("127.0.0.1:12701", "http://127.0.0.1:12701"),
+            ("192.168.1.50:12701", "http://192.168.1.50:12701"),
+            ("web.example.org", "https://web.example.org"),
+        ] {
+            let req = axum::http::Request::post("/api/session/pair")
+                .header("host", host)
+                .header("origin", origin)
+                .header("x-forwarded-proto", "https")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_string(&code).unwrap()))
+                .unwrap();
+            assert_eq!(
+                api.clone().oneshot(req).await.unwrap().status(),
+                StatusCode::FORBIDDEN
+            );
+        }
+        let req = axum::http::Request::get("/api/heartbeat")
+            .header("host", "web.example.org")
+            .header("x-forwarded-proto", "https")
+            .body(Body::empty())
+            .unwrap();
+        let response = api.oneshot(req).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.headers()["x-maapetit-pairing"], "lan-only");
+        assert!(sessions.redeem(&code, "LAN").is_ok());
+    }
+
+    #[tokio::test]
+    async fn frpc_websocket_requires_trusted_origin_and_public_session() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let sessions = Arc::new(Sessions::default());
+        let mut host = state(sessions.clone());
+        host.allow_lan_access = true;
+        let proxy = trusted_proxy::Proxy::new("web.example.org", "127.0.0.1").unwrap();
+        let api = router_with_proxy(host, None).layer(axum::Extension(frpc::Ingress(proxy)));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, api.into_make_service_with_connect_info::<SocketAddr>())
+                .await
+                .unwrap();
+        });
+        let direct = "http://192.168.1.50:12701";
+        let lan = sessions.redeem(&sessions.issue(), "browser").unwrap();
+        let ticket = sessions.prepare_public(&lan, direct).unwrap();
+        let public = sessions.accept_public(&ticket, direct).unwrap();
+        let valid = "https://web.example.org";
+        for (origin, key, status) in [
+            (valid, "", 401),
+            (valid, lan.as_str(), 401),
+            ("https://other.example.org", public.as_str(), 403),
+            ("http://web.example.org", public.as_str(), 403),
+            (valid, public.as_str(), 101),
+        ] {
+            let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let request = format!(
+                "GET /api/ws HTTP/1.1\r\nHost: web.example.org\r\nOrigin: {origin}\r\n\
+                 X-Forwarded-Proto: https\r\nCookie: maapetit_session={key}\r\n\
+                 Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+                 Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+            );
+            stream.write_all(request.as_bytes()).await.unwrap();
+            let mut line = String::new();
+            let mut reader = BufReader::new(stream);
+            tokio::time::timeout(Duration::from_secs(5), reader.read_line(&mut line))
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(line.starts_with(&format!("HTTP/1.1 {status} ")), "{line}");
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn https_proxy_rejects_pairing_but_renews_existing_secure_session() {
+        let sessions = Arc::new(Sessions::default());
+        let mut host = state(sessions.clone());
+        host.allow_lan_access = true;
+        let proxy = trusted_proxy::Proxy::new("web.example.org", "192.168.1.2").unwrap();
+        let api = router_with_proxy(host, Some(proxy));
+        let request = |method: Method, path: &str| {
+            axum::http::Request::builder()
+                .method(method)
+                .uri(path)
+                .extension(axum::extract::ConnectInfo(
+                    "192.168.1.2:50000".parse::<SocketAddr>().unwrap(),
+                ))
+                .header("host", "web.example.org")
+                .header("x-forwarded-proto", "https")
+                .header("sec-fetch-site", "same-origin")
+        };
+        let heartbeat = || request(Method::GET, "/api/heartbeat");
+        let anonymous = heartbeat().body(Body::empty()).unwrap();
+        assert_eq!(
+            api.clone().oneshot(anonymous).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let pair = || {
+            request(Method::POST, "/api/session/pair").header("content-type", "application/json")
+        };
+        for invalid in [
+            pair(),
+            pair().header("origin", "https://other.example.org"),
+            pair().header("origin", "http://web.example.org"),
+            heartbeat().header("x-forwarded-proto", "http"),
+            heartbeat().header("sec-fetch-site", "cross-site"),
+            heartbeat().header("upgrade", "websocket"),
+            heartbeat().extension(axum::extract::ConnectInfo(
+                "192.168.1.3:50000".parse::<SocketAddr>().unwrap(),
+            )),
+        ] {
+            let response = api
+                .clone()
+                .oneshot(invalid.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        let code = sessions.issue();
+        let login = pair()
+            .header("origin", "https://web.example.org")
+            .body(Body::from(serde_json::to_string(&code).unwrap()))
+            .unwrap();
+        let response = api.clone().oneshot(login).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(!response.headers().contains_key("set-cookie"));
+        let direct = |peer: &str| {
+            axum::http::Request::post("/api/session/pair")
+                .extension(axum::extract::ConnectInfo(
+                    peer.parse::<SocketAddr>().unwrap(),
+                ))
+                .header("host", "192.168.1.50:12701")
+                .header("origin", "http://192.168.1.50:12701")
+                .header("content-type", "application/json")
+        };
+        for denied in [
+            direct("192.168.1.2:50000"),
+            direct("203.0.113.7:50000"),
+            direct("[::ffff:192.168.1.2]:50000"),
+            direct("192.168.1.3:50000").header("forwarded", "for=192.168.1.6"),
+        ] {
+            let req = denied
+                .body(Body::from(serde_json::to_string(&code).unwrap()))
+                .unwrap();
+            let response = api.clone().oneshot(req).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        // The same unused code must still work for a direct LAN client.
+        let req = direct("192.168.1.3:50000")
+            .body(Body::from(serde_json::to_string(&code).unwrap()))
+            .unwrap();
+        let paired = api.clone().oneshot(req).await.unwrap();
+        assert_eq!(paired.status(), StatusCode::NO_CONTENT);
+        let cookie = paired.headers()["set-cookie"].to_str().unwrap();
+        let lan = cookie.split(';').next().unwrap();
+        let rejected = heartbeat()
+            .header("cookie", lan)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            api.clone().oneshot(rejected).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let prepare = axum::http::Request::post("/api/session/prepare")
+            .extension(axum::extract::ConnectInfo(
+                "192.168.1.3:50000".parse::<SocketAddr>().unwrap(),
+            ))
+            .header("host", "192.168.1.50:12701")
+            .header("origin", "http://192.168.1.50:12701")
+            .header("cookie", lan)
+            .body(Body::empty())
+            .unwrap();
+        let prepared = api.clone().oneshot(prepare).await.unwrap();
+        assert_eq!(prepared.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(prepared.into_body(), 4096)
+            .await
+            .unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(data["target"], "https://web.example.org");
+        let ticket = data["ticket"].as_str().unwrap();
+        let accept = |origin: &str| {
+            axum::http::Request::post("/api/session/accept")
+                .extension(axum::extract::ConnectInfo(
+                    "192.168.1.2:50000".parse::<SocketAddr>().unwrap(),
+                ))
+                .header("host", "web.example.org")
+                .header("origin", origin)
+                .header("x-forwarded-proto", "https")
+                .header("sec-fetch-site", "cross-site")
+                .header("sec-fetch-mode", "navigate")
+                .header("sec-fetch-dest", "document")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from(format!("ticket={ticket}")))
+                .unwrap()
+        };
+        let wrong = api
+            .clone()
+            .oneshot(accept("https://other.example.org"))
+            .await
+            .unwrap();
+        assert_eq!(wrong.status(), StatusCode::FORBIDDEN);
+        let submit = || accept("http://192.168.1.50:12701");
+        let accepted = api.clone().oneshot(submit()).await.unwrap();
+        assert_eq!(accepted.status(), StatusCode::SEE_OTHER);
+        assert_eq!(accepted.headers()["location"], "/");
+        assert_eq!(
+            api.clone().oneshot(submit()).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+        let cookie = accepted.headers()["set-cookie"].to_str().unwrap();
+        assert!(cookie.contains("; Secure"));
+        assert_ne!(cookie.split(';').next().unwrap(), lan);
+        let devices = sessions.list(None).devices;
+        assert_eq!(devices.len(), 1);
+        let authorized = heartbeat()
+            .header("cookie", cookie.split(';').next().unwrap())
+            .body(Body::empty())
+            .unwrap();
+        let response = api.clone().oneshot(authorized).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(response.headers()["set-cookie"]
+            .to_str()
+            .unwrap()
+            .contains("; Secure"));
+        sessions.revoke(&devices[0].id).unwrap();
+        let revoked = heartbeat()
+            .header("cookie", cookie.split(';').next().unwrap())
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            api.oneshot(revoked).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
     }
 
     #[tokio::test]

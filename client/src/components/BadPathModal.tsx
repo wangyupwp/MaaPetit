@@ -7,7 +7,7 @@ import { flushFileLogs } from '@/utils/logger';
 
 export type BadPathType = 'root' | 'temp' | 'patch' | 'incomplete';
 
-const RELEASES_URL = 'https://github.com/architect9331/MaaPetit/releases';
+const RELEASES_URL = 'https://github.com/wangyupwp/MaaPetit/releases';
 
 interface BadPathModalProps {
   show: boolean;

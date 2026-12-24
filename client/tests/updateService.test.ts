@@ -56,16 +56,49 @@ describe('runtime package selection', () => {
     expect((await matchGitHubAsset([assets[0]]))?.name).toContain('-setup.exe');
   });
 });
+describe('unified update selection', () => {
+  it('checks the configured fork and accepts an empty release list', async () => {
+    const { readFileSync } = await import('node:fs');
+    const project = JSON.parse(readFileSync(new URL('../../interface.json', import.meta.url), 'utf8'));
+    const mirrors = JSON.parse(readFileSync(new URL('../../build/update-mirrors.json', import.meta.url), 'utf8'));
+    expect(mirrors.repository).toBe('wangyupwp/MaaPetit');
+    expect(project.github).toBe(`https://github.com/${mirrors.repository}`);
+    invokeMock.mockImplementation(async cmd => cmd === 'get_github_releases' ? [] : undefined);
+    const offer = await checkAndPrepareDownload({
+      resourceId: '', currentVersion: '1.0.0', githubUrl: project.github,
+    });
+    expect(invokeMock).toHaveBeenCalledWith('get_github_releases',
+      expect.objectContaining({ owner: 'wangyupwp', repo: 'MaaPetit' }));
+    expect(offer).toMatchObject({ hasUpdate: false, versionName: 'v1.0.0' });
+  });
+
+  it.each([
+    ['v1.0.1', 'v1.1.0-beta.2'],
+    ['v1.1.0-beta.2', 'v1.1.0'],
+  ])('selects %s → %s even with legacy stable settings', async (older, newest) => {
+    const releases = [older, 'v3.0.0-ci.1', newest, 'v4.0.0'].map(tag => ({
+      tag_name: tag, draft: tag === 'v4.0.0', prerelease: tag.includes('-'), body: '',
+      assets: [{ name: `MaaPetit-${tag}-win-x86_64.zip`, size: 1024,
+        browser_download_url: 'https://example.invalid/app.zip' }],
+    }));
+    invokeMock.mockImplementation(async cmd => cmd === 'get_github_releases' ? releases : undefined);
+    const offer = await checkAndPrepareDownload({
+      resourceId: '', currentVersion: older, channel: 'stable',
+      githubUrl: 'https://github.com/wangyupwp/MaaPetit',
+    });
+    expect(offer).toMatchObject({ hasUpdate: true, versionName: newest });
+  });
+});
+
 describe('pending update recovery', () => {
   const beta = { versionName: 'v0.3.0-beta.3', channel: 'beta', releaseNote: '', downloadSavePath: 'beta.zip', timestamp: 1 };
   const stable = { ...beta, versionName: 'v0.3.0', channel: 'stable', downloadSavePath: 'stable.zip', timestamp: 2 };
   beforeEach(() => { vi.mocked(exists).mockReset().mockResolvedValue(true); });
 
   it.each([beta, { ...beta, channel: undefined }, { ...beta, versionName: 'v0.3.0-rc.1', channel: 'stable' }])(
-    'discards a cached prerelease on the stable channel: %j', async info => {
+    'accepts a cached prerelease despite the legacy stable preference: %j', async info => {
       savePendingUpdateInfo(info);
-      await expect(getPendingUpdateInfo('v0.2.6', 'stable')).resolves.toBeNull();
-      await expect(getPendingUpdateInfo('v0.2.6', 'beta')).resolves.toBeNull();
+      await expect(getPendingUpdateInfo('v0.2.6', 'stable')).resolves.toEqual(info);
     },
   );
 
@@ -396,7 +429,7 @@ describe('release download section stripping', () => {
       resourceId: 'MaaPetit',
       currentVersion: '0.3.0-beta.3',
       channel: 'beta',
-      githubUrl: 'https://github.com/architect9331/MaaPetit',
+      githubUrl: 'https://github.com/wangyupwp/MaaPetit',
     });
     expect(result?.hasUpdate).toBe(true);
     expect(result?.releaseNote).toBe('### ✨ 新功能\n- 来自 Mirror酱 的更新说明');

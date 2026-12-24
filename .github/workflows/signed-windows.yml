@@ -1,0 +1,57 @@
+name: Signed Windows installer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-windows-main
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    if: github.repository == 'wangyupwp/MaaPetit' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Prepare pinned Python, Rust and NSIS
+        shell: pwsh
+        run: |
+          uv python install (Get-Content .python-version -Raw).Trim()
+          if ($LASTEXITCODE) { exit 1 }
+          rustup show
+          if ($LASTEXITCODE) { exit 1 }
+          if (!(Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            choco install nsis -y --no-progress
+          }
+      - name: Build desktop and daemon
+        shell: pwsh
+        run: ./scripts/build.ps1 -Action Build
+      - name: Sign integrity manifest and build installer
+        shell: pwsh
+        env:
+          INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
+          MAAPETIT_REQUIRE_INTEGRITY_SIGNATURE: '1'
+        run: |
+          if (!$env:INTEGRITY_SIGNING_KEY) { throw 'Missing INTEGRITY_SIGNING_KEY' }
+          uv run --no-project python scripts/release.py package --installer required
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MaaPetit-signed-windows-${{ github.sha }}
+          path: artifacts/*-win-x86_64-setup.exe
+          if-no-files-found: error
+          retention-days: 14

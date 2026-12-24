@@ -7,14 +7,9 @@ pub(super) async fn ws_upgrade(
     ws: WebSocketUpgrade,
     axum::Extension(lease): axum::Extension<session::Lease>,
     State(state): State<WebState>,
-    headers: HeaderMap,
 ) -> impl IntoResponse {
-    if let Some(origin) = headers.get(header::ORIGIN) {
-        if !is_allowed_origin_value(origin, &headers, state.actual_port, state.allow_lan_access) {
-            return StatusCode::FORBIDDEN.into_response();
-        }
-    }
-
+    // enforce_api_origin already checks either the trusted HTTPS proxy or
+    // the direct LAN origin. The lease above is issued by session::require.
     ws.on_upgrade(move |socket| async move {
         tokio::select! {biased; ()=lease.expired()=>{}, ()=handle_ws_connection(socket,state)=>{}}
     })

@@ -227,6 +227,8 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         system::get_system_info,
         system::directml_adapters,
         system::pair_web,
+        system::frpc_control,
+        system::launch_petit_planet,
         system::render_pairing_qr,
         system::web_sessions,
         system::revoke_session,

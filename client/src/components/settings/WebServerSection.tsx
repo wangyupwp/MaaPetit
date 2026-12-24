@@ -8,6 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { SwitchButton } from '@/components/FormControls.tsx';
 import { CopyValue, WebDevices } from './remote/WebDevices';
+import { FrpcSettings } from './remote/FrpcSettings';
 import { renderInlineAddressNode } from './remote/WebPairingModal';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { HelpTip } from '@/components/ui/HelpTip';
@@ -410,6 +411,8 @@ export function WebServerSection({ compact = false }: { compact?: boolean }) {
           </div>
         )}
       </div>
+
+      {show('webserver.frpc') && <FrpcSettings />}
 
       {show('webserver.devices') && (listeningAddress ? (
         <WebDevices

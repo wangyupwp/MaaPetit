@@ -78,8 +78,9 @@
 
 ### 服务与会话
 
-- IPC　`pair_web`、`render_pairing_qr`、`web_sessions`、`revoke_session`、`get_web_server_port`、`get_web_server_info`
+- IPC　`pair_web`、`render_pairing_qr`、`web_sessions`、`revoke_session`、`get_web_server_port`、`get_web_server_info`、`launch_petit_planet`（Windows 桌面直启游戏，无参数）、`frpc_control`（仅桌面，返回状态和脱敏配置）
 - HTTP　`GET /ws`、`GET /heartbeat`、`GET /sessions`、`POST /sessions/revoke`、`DELETE /session`、`POST /session/pair`
+- 内网直连配对后，`POST /session/prepare` 签发一次性票据。公网通过浏览器表单 `POST /session/accept` 换取当前设备的独立 Cookie，不能调用配对接口。FRPC 控制和 Token 不提供 HTTP 接口。
 
 ### 设备与运行环境
 

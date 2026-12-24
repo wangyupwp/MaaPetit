@@ -887,7 +887,6 @@ export interface CheckAndDownloadOptions extends CheckUpdateOptions {
 
 /**
  * 未接入 Mirror酱时，直接选择 GitHub 中最新的可安装版本。
- * 与 Mirror酱 相同，按版本名区分频道：v1.0.1-beta.1 只发给尝鲜频道。
  */
 async function checkGitHubUpdate(
   options: CheckAndDownloadOptions,
@@ -895,7 +894,7 @@ async function checkGitHubUpdate(
   fallbackVersion?: string,
   fallbackReleaseNote?: string,
 ): Promise<UpdateInfo | null> {
-  const { githubUrl, currentVersion, proxyUrl, channel = 'stable' } = options;
+  const { githubUrl, currentVersion, proxyUrl } = options;
   const repository = githubUrl ? parseGitHubUrl(githubUrl) : null;
   if (!repository) return null;
 
@@ -924,13 +923,14 @@ async function checkGitHubUpdate(
     }
     releases = [fallbackRelease];
   }
+  if (releases.length === 0 && !targetVersion && !fallbackVersion) {
+    return { hasUpdate: false, versionName: `v${currentVersion.replace(/^v/i, '')}`, releaseNote: '' };
+  }
   const candidates = releases
     .filter(
       (release) => !release.draft && semver.valid(release.tag_name.replace(/^v/i, ''))
         && !isDebugVersion(release.tag_name)
-        && (targetVersion
-          ? compareVersions(release.tag_name, targetVersion) === 0
-          : channel !== 'stable' || !semver.prerelease(release.tag_name.replace(/^v/i, ''))),
+        && (!targetVersion || compareVersions(release.tag_name, targetVersion) === 0),
     )
     .sort((a, b) => compareVersions(b.tag_name, a.tag_name));
 
@@ -1582,7 +1582,7 @@ export function savePendingUpdateInfo(info: PendingUpdateInfo): void {
  */
 export async function getPendingUpdateInfo(
   currentVersion?: string,
-  channel?: UpdateChannel,
+  _channel?: UpdateChannel,
 ): Promise<PendingUpdateInfo | null> {
   try {
     const data = localStorage.getItem(PENDING_UPDATE_STORAGE_KEY);
@@ -1600,13 +1600,6 @@ export async function getPendingUpdateInfo(
       clearPendingUpdateInfo();
       return null;
     }
-    // 旧记录可能缺少频道，正式版也要按版本标签排除预发布包。
-    const prerelease = info.channel === 'beta' || semver.prerelease(info.versionName.replace(/^v/i, ''));
-    if (channel === 'stable' && prerelease) {
-      clearPendingUpdateInfo();
-      return null;
-    }
-
     const present = await exists(info.downloadSavePath).catch(error => {
       log.warn('检查待安装更新包失败:', error);
       return false;

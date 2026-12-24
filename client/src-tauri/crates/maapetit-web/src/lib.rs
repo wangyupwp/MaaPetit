@@ -38,6 +38,7 @@ mod assets;
 mod credentials;
 mod diagnostics;
 mod frontend;
+pub mod frpc;
 pub mod living_icons;
 mod logs;
 mod notifications;
@@ -45,6 +46,7 @@ mod project;
 mod server;
 mod session;
 mod socket;
+mod trusted_proxy;
 mod updates;
 pub use server::{ServerHandle, WebServer, WebSettings};
 pub use session::SessionSnapshot;
@@ -653,11 +655,36 @@ fn is_api_request_origin_allowed(
 }
 
 async fn enforce_api_origin(
-    State(state): State<WebState>,
-    req: Request,
+    State((state, proxy)): State<(WebState, Option<trusted_proxy::Proxy>)>,
+    mut req: Request,
     next: Next,
 ) -> axum::response::Response {
     let headers = req.headers();
+    let ingress = req.extensions().get::<frpc::Ingress>();
+    let external = ingress.map(|v| &v.0).or(proxy.as_ref());
+    if ingress.is_some() && !external.is_some_and(|p| p.matches_host(headers)) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if let Some(proxy) = external.filter(|p| p.matches_host(headers)) {
+        let handoff = req.uri().path() == "/session/accept"
+            && req.method() == Method::POST
+            && proxy.transport_ok(&req);
+        if state.allow_lan_access && (handoff || proxy.accepts(&req)) {
+            req.extensions_mut().insert(session::PublicRequest);
+            let mut response = next.run(req).await;
+            trusted_proxy::secure_cookies(response.headers_mut());
+            return response;
+        }
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    // Raw FRP connections share the proxy's TCP peer. Never treat these as LAN traffic.
+    if proxy.as_ref().is_some_and(|p| {
+        req.extensions()
+            .get::<axum::extract::ConnectInfo<SocketAddr>>()
+            .is_some_and(|peer| peer.0.ip().to_canonical() == p.peer.to_canonical())
+    }) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let host = headers
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
@@ -682,6 +709,15 @@ async fn enforce_api_origin(
             Json(serde_json::json!({ "error": "拒绝来自未授权来源的跨域请求" })),
         )
             .into_response();
+    }
+    if state.allow_lan_access {
+        let builtin = req
+            .extensions()
+            .get::<frpc::Destination>()
+            .and_then(|d| d.active());
+        if let Some(proxy) = builtin.or(proxy) {
+            req.extensions_mut().insert(proxy);
+        }
     }
     next.run(req).await
 }
@@ -796,18 +832,43 @@ async fn normalize_host(mut request: Request, next: Next) -> axum::response::Res
 
 /// Build the application independently of listener ownership.
 fn router(state: WebState) -> Router {
+    router_with_proxy(state, trusted_proxy::Proxy::from_env())
+}
+
+fn router_with_proxy(state: WebState, proxy: Option<trusted_proxy::Proxy>) -> Router {
     let actual_port = state.actual_port;
     let allow_lan_access = state.allow_lan_access;
+    // Reserve the tunnel peer even when the HTTPS hostname is disabled or invalid.
+    let tunnel = proxy.as_ref().map(|p| p.peer).or_else(|| {
+        std::env::var("MAAPETIT_PROXY_IP")
+            .ok()?
+            .parse::<IpAddr>()
+            .ok()
+    });
     let api_routes = business_routes()
         .merge(maa::routes())
+        .route(
+            "/session/prepare",
+            post(session::prepare).layer(middleware::from_fn_with_state(
+                (allow_lan_access, tunnel),
+                session::direct_pairing_only,
+            )),
+        )
         .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(middleware::from_fn_with_state(
             state.clone(),
             session::require,
         ))
-        .route("/session/pair", post(session::login))
+        .route("/session/accept", post(session::accept))
+        .route(
+            "/session/pair",
+            post(session::login).layer(middleware::from_fn_with_state(
+                (allow_lan_access, tunnel),
+                session::direct_pairing_only,
+            )),
+        )
         .layer(middleware::from_fn_with_state(
-            state.clone(),
+            (state.clone(), proxy),
             enforce_api_origin,
         ))
         .with_state(state);

@@ -245,6 +245,11 @@ pub(crate) async fn get_github_releases_with_pat(
         .await;
         match result {
             Ok(releases) => {
+                // A new repository can legitimately have no releases. An empty
+                // mirror response, however, must still fall through to the next route.
+                if route.is_github_direct && releases.is_empty() {
+                    return Ok(releases);
+                }
                 let releases = if route.is_github_direct {
                     releases
                 } else {

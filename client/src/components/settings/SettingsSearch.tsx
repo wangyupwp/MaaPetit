@@ -61,7 +61,7 @@ function settingsKeys(desktop: boolean, windows: boolean, inSeason: boolean): Re
     ],
     remote: [
       'webserver.devices', 'notification.botRemoteCardTitle', 'notification.botCommands', 'notification.botControl',
-      ...(desktop ? ['webserver.enabled', 'webserver.allowLanAccess', 'webserver.port', 'webserver.address'] : []),
+      ...(desktop ? ['webserver.enabled', 'webserver.allowLanAccess', 'webserver.port', 'webserver.address', 'webserver.frpc'] : []),
     ],
     'ai-assistant': [
       ...(desktop ? ['aiAssistantSection.title', 'aiAssistantSection.allowWrite'] : []),
@@ -83,12 +83,11 @@ function settingsKeys(desktop: boolean, windows: boolean, inSeason: boolean): Re
       'settings.aggregatorSource.title',
       ...(desktop && !debugBuild ? ['extraSettings.customMirrorsTitle'] : []),
       ...(!desktop || !debugBuild ? ['settings.cards.networkProxy',
-        'proxy.url', 'settings.cards.downloadAcceleration', 'mirrorChyan.cdk', 'mirrorChyan.githubToken'] : []),
+        'proxy.url', 'settings.cards.downloadAcceleration', 'mirrorChyan.githubToken'] : []),
     ],
     update: [
       'changelog.viewButton',
-      ...(desktop && !debugBuild ? ['silentUpdate.autoUpdate', 'mirrorChyan.checkUpdate'] : []),
-      ...(!desktop || !debugBuild ? ['mirrorChyan.channel'] : []),
+      ...(!desktop || !debugBuild ? ['silentUpdate.autoUpdate', 'mirrorChyan.checkUpdate'] : []),
     ],
     debug: [
       'debug.devMode', 'debug.saveDraw', 'settings.cards.envDiagnostics',
@@ -207,7 +206,7 @@ export function SettingsSearch({ value, onChange }: { value: string; onChange: (
   return (
     <SearchInput
       ref={input}
-      className="w-64 max-md:w-[min(40vw,14rem)]"
+      className="w-[calc(204px_-_2_*_var(--mp-page-gutter))] max-md:w-[min(40vw,14rem)]"
       value={value}
       onChange={onChange}
       placeholder={t('settings.searchPlaceholder')}

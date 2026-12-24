@@ -5,6 +5,9 @@
 
 mod guard;
 
+#[cfg(windows)]
+pub mod device;
+
 #[cfg(target_os = "windows")]
 mod windows;
 

@@ -473,6 +473,10 @@ mod tests {
         };
         let api = router(state);
         let pair_req = axum::http::Request::post("/api/session/pair")
+            .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+                [127, 0, 0, 1],
+                50000,
+            ))))
             .header("host", "127.0.0.1:12701")
             .header("origin", "http://127.0.0.1:12701")
             .header("content-type", "application/json")

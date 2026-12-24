@@ -414,7 +414,7 @@ export function useAppStartup(
                     label: t('framework.downloadFullPackage', '下载完整包'),
                     onClick: () => {
                       void import('@tauri-apps/plugin-opener')
-                        .then(({ openUrl }) => openUrl('https://github.com/architect9331/MaaPetit/releases'))
+                        .then(({ openUrl }) => openUrl('https://github.com/wangyupwp/MaaPetit/releases'))
                         .catch((error) => log.warn('打开下载页面失败:', error));
                     },
                   }
@@ -533,10 +533,9 @@ export function useAppStartup(
       // 调试版本跳过待安装更新检测
       let hasPendingUpdate = false;
       if (!isDebugVersion(result.interface.version)) {
-        const { channel } = useAppStore.getState().mirrorChyanSettings;
-        const pendingUpdate = await getPendingUpdateInfo(result.interface.version, channel);
+        const pendingUpdate = await getPendingUpdateInfo(result.interface.version);
         const current = useAppStore.getState();
-        if (pendingUpdate && current.mirrorChyanSettings.channel === channel
+        if (pendingUpdate
           && current.downloadStatus === 'idle' && current.installStatus === 'idle') {
           hasPendingUpdate = true;
           log.info('检测到待安装更新:', pendingUpdate.versionName);

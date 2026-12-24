@@ -84,7 +84,7 @@ async fn prepare(
     let current: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     let version = newer(current["version"].as_str().unwrap_or_default(), requested)?;
     let url =
-        format!("https://api.github.com/repos/architect9331/MaaPetit/releases/tags/v{version}");
+        format!("https://api.github.com/repos/wangyupwp/MaaPetit/releases/tags/v{version}");
     let proxy = config.update_proxy()?;
     let mut client = reqwest::Client::builder()
         .user_agent("MaaPetit")
@@ -187,7 +187,7 @@ fn official_asset(
 ) -> Result<(String, String, u64), String> {
     let name = format!("MaaPetit-v{version}-macos-aarch64.dmg");
     let tag = format!("v{version}");
-    let url = format!("https://github.com/architect9331/MaaPetit/releases/download/{tag}/{name}");
+    let url = format!("https://github.com/wangyupwp/MaaPetit/releases/download/{tag}/{name}");
     if release.draft || release.tag_name != tag {
         return Err("Invalid release tag".to_string());
     }
@@ -212,7 +212,7 @@ fn rejects_draft_wrong_tag_or_untrusted_download() {
     let mut release: maapetit_update::GitHubRelease = serde_json::from_value(serde_json::json!({
         "name":"test","tag_name":"v1.2.3","prerelease":false,"draft":true,
         "assets":[{"name":"MaaPetit-v1.2.3-macos-aarch64.dmg","size":5,
-        "browser_download_url":"https://github.com/architect9331/MaaPetit/releases/download/v1.2.3/MaaPetit-v1.2.3-macos-aarch64.dmg",
+        "browser_download_url":"https://github.com/wangyupwp/MaaPetit/releases/download/v1.2.3/MaaPetit-v1.2.3-macos-aarch64.dmg",
         "digest":format!("sha256:{}", "a".repeat(64))}]
     })).unwrap();
     assert!(official_asset(&release, &version).is_err());

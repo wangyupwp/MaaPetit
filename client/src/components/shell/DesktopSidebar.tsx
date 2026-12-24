@@ -20,6 +20,7 @@ import { Tooltip } from '@/components/ui/Tooltip';
 import { MinimapToolbarButtons } from '../MinimapToolbarButtons';
 import { IslandToolbarButton } from '../IslandToolbarButton';
 import { TopBarUpdateIndicator } from '../TopBarUpdateIndicator';
+import { LaunchGameButton } from './LaunchGameButton';
 import { IntegrityBadge } from './IntegrityNotice';
 import { WindowPinControl } from './WindowPinControl';
 import { useShell } from './ShellContext';
@@ -327,6 +328,7 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
         <div className="relative z-[1] flex flex-wrap items-center gap-1 empty:hidden">
           {tauriRuntime && <TopBarUpdateIndicator placement="sidebar" />}
           <IntegrityBadge />
+          {tauriRuntime && isWindowsOS() && <LaunchGameButton collapsed={collapsed} />}
         </div>
         <div className={clsx(
           'relative z-[1] grid justify-items-center',

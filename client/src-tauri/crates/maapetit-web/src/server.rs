@@ -39,6 +39,12 @@ pub struct WebServer {
 }
 
 impl WebServer {
+    /// Only the desktop owns a bundled FRPC. The daemon keeps its original listener.
+    pub fn attach_frpc(&mut self, controller: &mut frpc::Controller) {
+        if self.address.ip().is_unspecified() {
+            controller.attach(&mut self.router);
+        }
+    }
     /// A successful return guarantees the port was acquired.
     pub async fn bind(
         settings: WebSettings,

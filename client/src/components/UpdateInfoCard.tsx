@@ -139,7 +139,6 @@ interface VersionInfoProps {
 export function VersionInfo({
   currentVersion,
   latestVersion,
-  channel,
   isUpdated = false,
 }: VersionInfoProps) {
   const { t } = useTranslation();
@@ -158,11 +157,6 @@ export function VersionInfo({
         </span>
         <div className="flex items-center gap-2">
           <span className="font-mono text-accent font-semibold">{latestVersion}</span>
-          {channel && channel !== 'stable' && (
-            <span className="px-1.5 py-0.5 bg-warning/20 text-warning text-xs rounded-lg font-medium">
-              {channel}
-            </span>
-          )}
         </div>
       </div>
     </div>
@@ -249,29 +243,26 @@ export function ReleaseNotes({
  * 跳转到设置页的更新分区。
  * 调用方通常还需要自行关闭当前的气泡/弹窗，否则会盖住设置页。
  */
-export function useOpenUpdateSettings() {
+export function useOpenUpdateSettings(section: 'update' | 'network' = 'update') {
   const setSettingsTargetSection = useAppStore((s) => s.setSettingsTargetSection);
   const setCurrentPage = useAppStore((s) => s.setCurrentPage);
 
   return useCallback(() => {
-    setSettingsTargetSection('update');
+    setSettingsTargetSection(section);
     setCurrentPage('settings');
-  }, [setSettingsTargetSection, setCurrentPage]);
+  }, [section, setSettingsTargetSection, setCurrentPage]);
 }
 
 /**
- * 慢速下载引导入口。仅在「下载中 + 未填 CDK + 速度持续偏低」时出现，
+ * 慢速下载引导入口。仅在「下载中 + 速度持续偏低」时出现，
  * 其余情况自行返回 null，因此调用方无需再做条件判断。
  */
 function SlowDownloadHint({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation();
-  const mirrorChyanRid = useAppStore((s) => s.projectInterface?.mirrorchyan_rid);
-  const hasCdk = useAppStore((s) => s.mirrorChyanSettings.cdkConfigured === true);
   const downloadStatus = useAppStore((s) => s.downloadStatus);
   const slowDownloadSince = useAppStore((s) => s.slowDownloadSince);
 
-  // 没有 mirrorchyan_rid 时设置页不存在更新分区，跳过去是空的
-  if (!mirrorChyanRid || downloadStatus !== 'downloading' || hasCdk) return null;
+  if (downloadStatus !== 'downloading') return null;
   if (slowDownloadSince === null || Date.now() - slowDownloadSince < SLOW_DOWNLOAD_DURATION_MS) {
     return null;
   }

@@ -386,6 +386,7 @@ pub fn run() {
             app.manage(aggregator.clone());
 
             let settings = maapetit_web::WebSettings::desktop(&app_config.snapshot().value);
+            let mut frpc = maapetit_web::frpc::Controller::default();
             let server = if settings.enabled {
                 tauri::async_runtime::block_on(async {
                     match maapetit_web::WebServer::bind(
@@ -398,7 +399,10 @@ pub fn run() {
                     )
                     .await
                     {
-                        Ok(server) => Some(server.spawn()),
+                        Ok(mut server) => {
+                            server.attach_frpc(&mut frpc);
+                            Some(server.spawn())
+                        }
                         Err(err) => {
                             log::error!("Web service unavailable: {err}");
                             None
@@ -418,6 +422,13 @@ pub fn run() {
                     });
                 });
             }
+            let frpc = Arc::new(std::sync::Mutex::new(frpc));
+            app.manage(frpc.clone());
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Ok(mut controller) = frpc.lock() {
+                    controller.autostart();
+                }
+            });
             app.manage(std::sync::Mutex::new(server));
 
             // 启动时异步清理 cache/old 目录（更新残留的旧文件），不阻塞应用启动

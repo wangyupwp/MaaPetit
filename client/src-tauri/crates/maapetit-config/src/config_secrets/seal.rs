@@ -133,6 +133,7 @@ impl ProjectKey {
             if self.0.get_or_init(|| key.clone()) != &key {
                 return Err(Invalid(INVALID));
             }
+            store().confirm_project_key(&account, &key)?;
         }
         Ok(outcome)
     }

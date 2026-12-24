@@ -144,7 +144,7 @@ jobs:
         shell: pwsh
         env:
           INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
-          MAAPETIT_REQUIRE_INTEGRITY_SIGNATURE: ${{ !github.event.repository.fork && '1' || '0' }}
+          MAAPETIT_REQUIRE_INTEGRITY_SIGNATURE: ${{ (github.repository == 'wangyupwp/MaaPetit' || !github.event.repository.fork) && '1' || '0' }}
         run: |
           $compiler = uv run --no-project python -c "import sys; sys.path.insert(0, 'scripts'); import release; print(release.find_makensis() or '')"
           if ($compiler) {

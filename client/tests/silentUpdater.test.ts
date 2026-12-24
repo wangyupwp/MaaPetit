@@ -720,7 +720,7 @@ describe('persistent installation recovery state', () => {
     query.resolve({ hasUpdate: true, versionName: '0.2.3', releaseNote: '', downloadUrl: url });
     await retry;
     expect(fixture.check).toHaveBeenCalledTimes(2);
-    expect(fixture.check).toHaveBeenLastCalledWith(expect.objectContaining({ channel: 'stable' }));
+    expect(fixture.check).toHaveBeenLastCalledWith(expect.not.objectContaining({ channel: expect.anything() }));
     expect(fixture.download).toHaveBeenCalledOnce();
     expect(fixture.download).toHaveBeenCalledWith(expect.objectContaining({ url }));
     expect(fixture.state.installFallbackDir).toBeNull();
@@ -884,7 +884,7 @@ describe('persistent installation recovery state', () => {
     fixture.download.mockResolvedValue({ success: true, actualSavePath: 'cache/update.zip' });
     fixture.state.instances = [{ isRunning: true }];
     fixture.state.mirrorChyanSettings = { autoUpdate: false, channel: 'stable' };
-    fixture.state.projectInterface.github = 'architect9331/MaaPetit';
+    fixture.state.projectInterface.github = 'wangyupwp/MaaPetit';
     fixture.state.downloadStatus = 'idle';
 
     await checkForSilentUpdate(true);
@@ -894,7 +894,7 @@ describe('persistent installation recovery state', () => {
     expect(fixture.download).toHaveBeenCalledOnce();
   });
 
-  it('omits any opt-out auto-update switch from settings and relies on channel switching', () => {
+  it('omits any opt-out auto-update switch from settings and hides the legacy channel picker', () => {
     vi.stubEnv('DEV', false);
     fixture.state.downloadStatus = 'idle';
     fixture.state.updateInfo = null;
@@ -908,8 +908,9 @@ describe('persistent installation recovery state', () => {
     fixture.state.interfaceTranslations = { 'zh-CN': {} };
 
     const settings = renderToStaticMarkup(createElement(UpdateSection));
-    expect(settings).toContain(i18n.t('mirrorChyan.channelStable'));
-    expect(settings).toContain(i18n.t('mirrorChyan.channelBeta'));
+    expect(settings).not.toContain(i18n.t('mirrorChyan.cdk'));
+    expect(settings).not.toContain(i18n.t('mirrorChyan.channelStable'));
+    expect(settings).not.toContain(i18n.t('mirrorChyan.channelBeta'));
     expect(settings).not.toContain(`aria-label="${i18n.t('silentUpdate.autoUpdate')}"`);
   });
 });
@@ -933,7 +934,7 @@ describe('update channel changes', () => {
     fixture.state.mirrorChyanSettings.channel = 'beta';
     const beta = Promise.withResolvers<UpdateInfo>();
     const stable = { hasUpdate: false, versionName: '0.2.1', releaseNote: '' };
-    fixture.check.mockImplementation(({ channel }) => channel === 'beta' ? beta.promise : stable);
+    fixture.check.mockReturnValueOnce(beta.promise).mockResolvedValueOnce(stable);
 
     const previous = checkForSilentUpdate(true);
     await switchUpdateChannel('stable');
@@ -976,7 +977,7 @@ describe('update channel changes', () => {
     cancelled.resolve(true);
     await Promise.all([first, last]);
     expect(fixture.check).toHaveBeenCalledOnce();
-    expect(fixture.check).toHaveBeenCalledWith(expect.objectContaining({ channel: 'stable' }));
+    expect(fixture.check).toHaveBeenCalledWith(expect.not.objectContaining({ channel: expect.anything() }));
     expect(fixture.state.downloadStatus).toBe('idle');
   });
 

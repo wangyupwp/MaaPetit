@@ -4,7 +4,7 @@ use maapetit_config::{AppConfigState, CredentialKind};
 use semver::Version;
 use std::{path::Path, time::Duration};
 
-/// A release on the configured official channel, with an optional matching portable package.
+/// A release from GitHub, with an optional matching portable package.
 pub struct Offer {
     version: Version,
     package: Option<crate::GitHubAsset>,
@@ -27,19 +27,20 @@ fn supported(base: &Path) -> bool {
             .is_ok_and(|p| p.parent() == base.canonicalize().ok().as_deref())
 }
 
-/// Only a newer version on the selected channel can replace a running installation.
+/// Only a newer version from a published release can replace a running installation.
 fn select(
     releases: Vec<GitHubRelease>,
     current: &Version,
-    beta: bool,
     portable: bool,
 ) -> Option<Offer> {
     releases
         .into_iter()
-        .filter(|release| !release.draft && (beta || !release.prerelease))
+        .filter(|release| !release.draft)
         .filter_map(|release| {
             let version = Version::parse(release.tag_name.strip_prefix('v')?).ok()?;
-            if &version <= current || (!beta && !version.pre.is_empty()) {
+            if &version <= current
+                || !matches!(version.pre.as_str().split('.').next(), Some("" | "beta" | "rc"))
+            {
                 return None;
             }
             let name = format!("MaaPetit-{}-win-x86_64.zip", release.tag_name);
@@ -73,8 +74,6 @@ pub async fn check(state: &AppConfigState) -> Result<Option<Offer>, String> {
         .ok_or("Missing version")?
         .trim_start_matches('v');
     let current = Version::parse(current).map_err(|_| "Invalid project version")?;
-    let config = state.snapshot();
-    let settings = &config.value["settings"];
     let mut client = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
         .redirect(reqwest::redirect::Policy::none())
@@ -107,7 +106,6 @@ pub async fn check(state: &AppConfigState) -> Result<Option<Offer>, String> {
     Ok(select(
         releases,
         &current,
-        settings["mirrorChyan"]["channel"] == "beta",
         supported(state.base()),
     ))
 }
@@ -187,21 +185,33 @@ pub async fn install(state: &AppConfigState, version: &str) -> Result<(), String
 mod tests {
     use super::*;
     #[test]
+    fn newest_published_version_includes_beta_but_skips_drafts_and_ci() {
+        let releases = serde_json::from_value(serde_json::json!([
+            {"tag_name":"v1.1.0-beta.2","name":"beta","prerelease":true,"assets":[]},
+            {"tag_name":"v1.0.1","name":"stable","prerelease":false,"assets":[]},
+            {"tag_name":"v2.0.0-ci.1","name":"ci","prerelease":true,"assets":[]},
+            {"tag_name":"v3.0.0","name":"draft","draft":true,"prerelease":false,"assets":[]}
+        ])).unwrap();
+        let offer = select(releases, &Version::new(1, 0, 0), false).unwrap();
+        assert_eq!(offer.version.to_string(), "1.1.0-beta.2");
+    }
+
+    #[test]
     fn published_version_requires_the_exact_platform_asset_and_digest() {
         let current = Version::new(1, 0, 0);
         let releases = |sha: &str| {
             serde_json::from_value(serde_json::json!([{"tag_name":"v2.0.0","name":"test","prerelease":false,"assets":[{"name":"MaaPetit-v2.0.0-win-x86_64.zip","size":5,"digest":sha,"browser_download_url":format!("https://github.com/{}/releases/download/v2.0.0/MaaPetit-v2.0.0-win-x86_64.zip",update_mirrors::CONFIG.repository)}]}])).unwrap()
         };
         let sha = format!("sha256:{}", "a".repeat(64));
-        assert!(select(releases(&sha), &current, false, true)
+        assert!(select(releases(&sha), &current, true)
             .unwrap()
             .package
             .is_some());
-        assert!(select(releases(""), &current, false, true)
+        assert!(select(releases(""), &current, true)
             .unwrap()
             .package
             .is_none());
-        assert!(select(releases(&sha), &Version::new(2, 0, 1), true, true).is_none());
+        assert!(select(releases(&sha), &Version::new(2, 0, 1), true).is_none());
     }
 
     #[tokio::test]

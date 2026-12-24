@@ -44,6 +44,7 @@ export function UpdatePanel({
     })),
   );
   const openUpdateSettings = useOpenUpdateSettings();
+  const openNetworkSettings = useOpenUpdateSettings('network');
 
   useLayoutEffect(() => {
     const updatePosition = () => {
@@ -196,7 +197,7 @@ export function UpdatePanel({
               }}
               onRetryClick={retryUpdateDownload}
               onSlowDownloadHintClick={() => {
-                openUpdateSettings();
+                openNetworkSettings();
                 onClose();
               }}
             />

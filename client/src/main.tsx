@@ -13,6 +13,7 @@ import {
   type PairingInviteState,
 } from './utils/pairingUrl';
 import { classifyWebHeartbeat } from './utils/webHeartbeat';
+import { transferPairedBrowser } from './utils/webHandoff';
 import { applyTheme, registerCustomAccent, resolveThemeMode } from './themes';
 import { loadWebUIAppearance } from './services/appearanceStorage';
 import ReactDOM from 'react-dom/client';
@@ -117,7 +118,7 @@ if (isFishingOverlay) {
 
 function BrowserSession() {
   const { t } = useTranslation();
-  const [status, setStatus] = useState<'checking' | 'login' | 'ready' | 'forbidden' | 'error'>('checking');
+  const [status, setStatus] = useState<'checking' | 'login' | 'ready' | 'forbidden' | 'lanOnly' | 'error'>('checking');
   const [connecting, setConnecting] = useState(false);
   const [retry, setRetry] = useState(0);
   const [invite, setInvite] = useState<PairingInviteState>(() => createInitialInviteState(initialPairingInvite));
@@ -157,6 +158,7 @@ function BrowserSession() {
   useEffect(() => {
     let disposed = false;
     let checking = false;
+    let attemptedHandoff = false;
     const check = async () => {
       if (checking) return;
       checking = true;
@@ -168,8 +170,15 @@ function BrowserSession() {
           response.ok,
           response.headers.get('content-type'),
         );
-        if (heartbeatStatus === 'login') setStatus('login');
+        if (heartbeatStatus === 'login') {
+          setStatus(response.headers.get('x-maapetit-pairing') === 'lan-only' ? 'lanOnly' : 'login');
+        }
         else if (heartbeatStatus === 'ready') {
+          if (!attemptedHandoff && response.headers.get('x-maapetit-handoff') === '1') {
+            attemptedHandoff = true;
+            const navigating = await transferPairedBrowser(() => disposed);
+            if (disposed || navigating) return;
+          }
           initialPairingInvite = null;
           setInvite((prev) => applyHeartbeatReady(prev));
           setStatus('ready');
@@ -247,9 +256,10 @@ function BrowserSession() {
     <main className="grid min-h-screen place-items-center bg-bg-primary p-4 text-text-primary">
       <div className="mp-card w-full max-w-sm space-y-4 rounded-2xl p-6">
         <h1 className="text-xl font-bold text-text-primary">MaaPetit Web</h1>
-        {status === 'error' || status === 'forbidden' ? <>
+        {status === 'error' || status === 'forbidden' || status === 'lanOnly' ? <>
           <p role="alert" className="rounded-lg bg-error/10 p-3 text-xs leading-5 text-red-700 dark:text-error">
-            {t(status === 'forbidden' ? 'webserver.originForbidden' : 'webserver.unavailable')}
+            {t(status === 'lanOnly' ? 'webserver.lanOnly' :
+              status === 'forbidden' ? 'webserver.originForbidden' : 'webserver.unavailable')}
           </p>
           <button type="button" className="mp-btn mp-btn-primary mp-control-lg w-full" onClick={() => { setStatus('checking'); setRetry(n => n + 1); }}>
             {t('webserver.retry')}

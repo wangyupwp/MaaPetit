@@ -16,6 +16,7 @@ maapetit-account.workspace = true
 maapetit-aggregator.workspace = true
 maapetit-config.workspace = true
 maapetit-core.workspace = true
+maapetit-credentials.workspace = true
 maapetit-maa.workspace = true
 maapetit-platform.workspace = true
 maapetit-storage.workspace = true
