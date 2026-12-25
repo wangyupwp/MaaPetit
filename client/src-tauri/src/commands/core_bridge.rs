@@ -1132,8 +1132,8 @@ pub async fn apply_project_patch(
 }
 
 #[tauri::command]
-pub async fn apply_full_update(extract_dir: String, target_dir: String) -> Result<(), String> {
-    run_blocking_update(move || maapetit_update::apply_full_update(extract_dir, target_dir)).await
+pub async fn apply_full_update(extract_dir: String, target_dir: String, new_version: String) -> Result<(), String> {
+    run_blocking_update(move || maapetit_update::apply_full_update(extract_dir, target_dir, new_version)).await
 }
 
 #[tauri::command]

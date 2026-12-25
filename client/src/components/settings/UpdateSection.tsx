@@ -26,6 +26,7 @@ import {
   MIRRORCHYAN_ERROR_CODES,
   isDebugVersion,
   platformHasInstallableUpdate,
+  splitForkVersion,
 } from '@/services/updateService';
 import { createProxySettings } from '@/services/proxyService';
 import { detectPlatform, isTauri } from '@/utils/paths';
@@ -317,6 +318,7 @@ export function UpdateSection({ mode = 'full' }: { mode?: 'full' | 'update' | 'n
   const currentPlatform = detectPlatform(backendOS || undefined);
   const platformCanInstall = platformHasInstallableUpdate(backendOS || undefined);
 
+  const { upstream, revision } = splitForkVersion(projectInterface?.version || '');
   const statusMessage = t(updateStatusTranslationKey(installStatus, downloadStatus, updateInfo), {
     version: updateInfo?.versionName ?? '',
     percent: Math.round(downloadProgress?.progress ?? 0),
@@ -342,6 +344,15 @@ export function UpdateSection({ mode = 'full' }: { mode?: 'full' | 'update' | 'n
               {t('changelog.viewButton')}
             </button>
           </div>
+          {upstream && (
+            <div className="text-sm text-text-secondary flex flex-wrap gap-x-4 gap-y-1">
+              <span>{t('changelog.upstream')} v{upstream}</span>
+              <span>{t('changelog.fork')} r{revision}</span>
+              {updateInfo?.upstreamVersion && (
+                <span>{t('changelog.upstreamNotice', { version: updateInfo.upstreamVersion })}</span>
+              )}
+            </div>
+          )}
           {mode === 'update' && show() && (
             <SettingsLinkBanner
               text={t('settings.banners.updateToNetwork')}

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import i18n from '@/i18n';
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -59,6 +58,7 @@ describe('silentUpdater + updateService fallback to executable installer (end-to
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.downloadWithProxy.mockReset();
     const storage = new Map<string, string>();
     vi.stubGlobal('window', { __TAURI__: {} });
     vi.stubGlobal('localStorage', {
@@ -118,7 +118,7 @@ describe('silentUpdater + updateService fallback to executable installer (end-to
     vi.unstubAllGlobals();
   });
 
-  it('handles incremental .patch.zip falling back to full .exe without restarting the app', async () => {
+  it('rejects incremental .patch.zip falling back to full .exe without restarting the app', async () => {
     mocks.assistBusy = true;
     const exePath = 'C:/MaaPetit/cache/MaaPetit-v0.2.2-win-x86_64-setup.exe';
     mocks.invoke.mockImplementation(async (cmd: string) => {
@@ -139,26 +139,15 @@ describe('silentUpdater + updateService fallback to executable installer (end-to
       detected_filename: 'MaaPetit-v0.2.2-win-x86_64-setup.exe',
     });
 
-    await expect(applyUpdateAndRestart()).resolves.toBe(true);
-
-    expect(mocks.openPath).toHaveBeenCalledWith(exePath);
-    expect(peekUpdateCompleteInfo()).toMatchObject({
-      previousVersion: '0.2.1',
-      newVersion: 'v0.2.2',
-      releaseNote: 'fix notes',
-      channel: 'stable',
-      requireVersionCheck: true,
-    });
-    expect(mocks.toastInfo).toHaveBeenCalledWith(i18n.t('mirrorChyan.installerOpened'));
-    expect(useAppStore.getState().downloadStatus).toBe('idle');
-    expect(useAppStore.getState().downloadSavePath).toBeNull();
-    expect(useAppStore.getState().installStatus).toBe('idle');
+    await expect(applyUpdateAndRestart()).resolves.toBe(false);
+    expect(mocks.openPath).not.toHaveBeenCalled();
+    expect(peekUpdateCompleteInfo()).toBeNull();
     expect(mocks.resume).toHaveBeenCalledOnce();
     expect(mocks.invoke).not.toHaveBeenCalledWith('restart_app', expect.anything());
     expect(mocks.relaunch).not.toHaveBeenCalled();
   });
 
-  it('handles MirrorChyan incremental .zip falling back to GitHub .exe without restarting the app', async () => {
+  it('rejects MirrorChyan incremental .zip falling back to GitHub .exe without restarting the app', async () => {
     mocks.assistBusy = true;
     const exePath = 'C:/MaaPetit/cache/MaaPetit-v0.2.2-win-x86_64-setup.exe';
     useAppStore.setState({
@@ -205,19 +194,9 @@ describe('silentUpdater + updateService fallback to executable installer (end-to
       detected_filename: 'MaaPetit-v0.2.2-win-x86_64-setup.exe',
     });
 
-    await expect(applyUpdateAndRestart()).resolves.toBe(true);
-
-    expect(mocks.openPath).toHaveBeenCalledWith(exePath);
-    expect(peekUpdateCompleteInfo()).toMatchObject({
-      previousVersion: '0.2.1',
-      newVersion: 'v0.2.2',
-      releaseNote: 'mirror notes',
-      requireVersionCheck: true,
-    });
-    expect(mocks.toastInfo).toHaveBeenCalledWith(i18n.t('mirrorChyan.installerOpened'));
-    expect(useAppStore.getState().downloadStatus).toBe('idle');
-    expect(useAppStore.getState().downloadSavePath).toBeNull();
-    expect(useAppStore.getState().installStatus).toBe('idle');
+    await expect(applyUpdateAndRestart()).resolves.toBe(false);
+    expect(mocks.openPath).not.toHaveBeenCalled();
+    expect(peekUpdateCompleteInfo()).toBeNull();
     expect(mocks.resume).toHaveBeenCalledOnce();
     expect(mocks.invoke).not.toHaveBeenCalledWith('restart_app', expect.anything());
   });
@@ -232,7 +211,7 @@ describe('silentUpdater + updateService fallback to executable installer (end-to
         channel: 'stable',
         updateType: 'incremental',
         fullPackage: {
-          url: 'https://example.invalid/MaaPetit-v0.2.2-win-x86_64.zip',
+          url: 'https://github.com/wangyupwp/MaaPetit/releases/download/v0.2.2/MaaPetit-v0.2.2-win-x86_64.zip',
           filename: 'MaaPetit-v0.2.2-win-x86_64.zip',
           size: 8192,
         },
@@ -305,7 +284,7 @@ describe('silentUpdater + updateService fallback to executable installer (end-to
     expect(mocks.invoke).toHaveBeenCalledWith('restart_app', { afterUpdate: true });
   });
 
-  it('treats direct .exe install as external installer without restarting', async () => {
+  it('rejects direct .exe install without restarting', async () => {
     mocks.assistBusy = true;
     const exePath = 'C:/MaaPetit/cache/MaaPetit-v0.2.2-win-x86_64-setup.exe';
     useAppStore.setState({
@@ -319,18 +298,9 @@ describe('silentUpdater + updateService fallback to executable installer (end-to
       },
     });
 
-    await expect(applyUpdateAndRestart()).resolves.toBe(true);
-
-    expect(mocks.openPath).toHaveBeenCalledWith(exePath);
-    expect(peekUpdateCompleteInfo()).toMatchObject({
-      previousVersion: '0.2.1',
-      newVersion: 'v0.2.2',
-      requireVersionCheck: true,
-    });
-    expect(mocks.toastInfo).toHaveBeenCalledWith(i18n.t('mirrorChyan.installerOpened'));
-    expect(useAppStore.getState().downloadStatus).toBe('idle');
-    expect(useAppStore.getState().downloadSavePath).toBeNull();
-    expect(useAppStore.getState().installStatus).toBe('idle');
+    await expect(applyUpdateAndRestart()).resolves.toBe(false);
+    expect(mocks.openPath).not.toHaveBeenCalled();
+    expect(peekUpdateCompleteInfo()).toBeNull();
     expect(mocks.resume).toHaveBeenCalledOnce();
     expect(mocks.invoke).not.toHaveBeenCalledWith('restart_app', expect.anything());
   });

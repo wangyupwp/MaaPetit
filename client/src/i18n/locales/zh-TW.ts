@@ -559,6 +559,9 @@ export default {
       "gotIt": "知道了"
   },
   changelog: {
+    upstreamNotice: '官方已發布 {{version}}，等待目前分支同步。',
+    upstream: '官方版',
+    fork: '目前分支',
       "viewButton": "查看更新日誌",
       "title": "更新日誌",
       "currentTab": "目前版本",
@@ -1762,6 +1765,7 @@ export default {
     contact: '聯絡方式',
     github: 'GitHub 儲存庫',
     forkLicenseScope: '本版本整體沿用 AGPL-3.0-only。僅瀏覽器工作階段移交模組及其測試可另選 MITNC-1.0。第三方元件保留各自授權。',
+    upstreamRepo: '官方儲存庫：',
     unofficialBuildNotice: '這是由 wangyupwp 維護的非官方版本。',
     supportProject: '支持專案',
     supportProjectHint: '在 GitHub 上為 {{projectName}} 點個 Star',

@@ -542,9 +542,9 @@ DEFAULT_INTEGRITY_RS = (
     / "client"
     / "src-tauri"
     / "crates"
-    / "maapetit-core"
+    / "maapetit-config"
     / "src"
-    / "integrity.rs"
+    / "release_key.rs"
 )
 
 

@@ -30,18 +30,8 @@ const FAST_RECHECK_COOLDOWN: Duration = Duration::from_secs(10);
 const FULL_RECHECK_COOLDOWN: Duration = Duration::from_secs(5);
 const FULL_EXPORT_REUSE_WINDOW: Duration = Duration::from_secs(30);
 
-/// wangyupwp/MaaPetit fork Ed25519 public key (32 raw bytes) compiled directly into the binary,
-/// paired with the `INTEGRITY_SIGNING_KEY` secret used by official release workflows.
-///
-/// An all-zero key is intentionally rejected so builds without a configured official
-/// key report `unofficial_build`.
 #[cfg(not(debug_assertions))]
-const OFFICIAL_PUBLIC_KEY: [u8; 32] = [
-    0xe8, 0xa1, 0x94, 0x01, 0xe6, 0x80, 0x87, 0xff,
-    0xdd, 0x42, 0xb9, 0x11, 0xcc, 0x88, 0x2c, 0x3b,
-    0xa0, 0x8a, 0xd2, 0xb6, 0x04, 0xca, 0x46, 0x55,
-    0xe4, 0x94, 0xcf, 0xd3, 0xdf, 0x74, 0xd9, 0x5f,
-];
+use maapetit_config::release_key::OFFICIAL_PUBLIC_KEY;
 
 // Inside watched directories, only runtime bytecode caches are ignored at arbitrary depth.
 // Top-level runtime-mutable directories (config, cache, logs, debug, debug_exports, assets, exports, screenshots)

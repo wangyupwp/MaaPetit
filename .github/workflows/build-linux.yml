@@ -24,7 +24,7 @@ on:
         required: false
         default: ''
       create_release:
-        description: 'If release_tag does not exist yet, create a GitHub prerelease for it.'
+        description: 'If release_tag does not exist yet, create a GitHub release for it.'
         required: false
         type: boolean
         default: false
@@ -146,10 +146,14 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --clobber
             echo "existing_release_updated=true" >> "$GITHUB_OUTPUT"
           elif [ "$CREATE_RELEASE" = "true" ]; then
+            flags=()
+            if [[ ! "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-r[0-9]+)?$ ]]; then
+              flags+=(--prerelease)
+            fi
             gh release create "$RELEASE_TAG" artifacts/MaaPetit-*-linux-x86_64.tar.gz* \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --prerelease \
+              "${flags[@]}" \
               --title "MaaPetit $RELEASE_TAG (Linux Preview)" \
               --notes "Linux x86_64 预编译便携包（tar.gz）。解压后运行 \`./MaaPetit.sh\` 启动。"
           else

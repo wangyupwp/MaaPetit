@@ -104,3 +104,5 @@ fn configured_server(config: &serde_json::Value) -> Option<&str> {
 pub fn game_server(config: &serde_json::Value) -> &str {
     configured_server(config).unwrap_or("cn")
 }
+
+pub mod release_key;

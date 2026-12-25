@@ -53,7 +53,7 @@ fn newer(current: &str, requested: &str) -> Result<semver::Version, String> {
     let parse =
         |s: &str| semver::Version::parse(s.trim_start_matches('v')).map_err(|e| e.to_string());
     let next = parse(requested)?;
-    if !next.build.is_empty() || next <= parse(current)? {
+    if !maapetit_update::fork_version::newer(requested, current) {
         return Err("Expected a newer release".into());
     }
     Ok(next)
@@ -63,8 +63,8 @@ async fn prepare(
     requested: &str,
     config: &AppConfigState,
     progress: Channel<f64>,
-    mirrors: Option<Vec<String>>,
-    only: Option<bool>,
+    _mirrors: Option<Vec<String>>,
+    _only: Option<bool>,
     cancel: tokio::sync::oneshot::Receiver<()>,
 ) -> Result<(), String> {
     let exe = std::env::current_exe()
@@ -116,6 +116,12 @@ async fn prepare(
             .await
             .map_err(|_| "Invalid release response")?;
         let (url, digest, size) = official_asset(&release, &version)?;
+        let signature_url = format!("{url}.sig");
+        if !release.assets.iter().any(|a| a.browser_download_url == signature_url && a.size == 64) {
+            return Err("Missing signed DMG digest".to_owned());
+        }
+        let signature = maapetit_update::fetch_signature(&signature_url, proxy.as_deref()).await?;
+        maapetit_update::verify_digest(&name, &digest, &signature)?;
         let result = maapetit_update::download_file(
             move |p| {
                 let _ = sink.send(p.progress.min(99.0));
@@ -125,8 +131,8 @@ async fn prepare(
             Some(size),
             proxy,
             Some(digest.clone()),
-            mirrors,
-            only,
+            None,
+            Some(false),
         )
         .await?;
         if std::path::Path::new(&result.actual_save_path) != destination {

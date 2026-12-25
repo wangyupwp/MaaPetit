@@ -329,8 +329,12 @@ def render_download_section(
     return "\n".join(lines)
 
 
+def release_changelog() -> Path:
+    return ROOT / ("client/src/fork-changelog.md" if (ROOT / "build/fork-version.json").is_file() else "CHANGELOG.md")
+
+
 def release_notes(version: str, tag: str, sha: str, *, assets: Collection[str] | None = None) -> str:
-    changelog = ROOT / "CHANGELOG.md"
+    changelog = release_changelog()
     if not changelog.is_file():
         return _require_str(
             api("releases/generate-notes", "POST", {
@@ -666,7 +670,7 @@ def prepare_release():
     if input_version and input_version not in {"patch", "minor", "major"} and not VERSION_RE.fullmatch(input_version):
         raise ValueError(f"Invalid target version or bump rule: {input_version}")
 
-    changelog_path = ROOT / "CHANGELOG.md"
+    changelog_path = release_changelog()
     changelog_raw = changelog_path.read_bytes()
     changelog_newline = "\r\n" if b"\r\n" in changelog_raw else "\n"
     changelog_text = changelog_raw.decode("utf-8-sig").replace("\r\n", "\n")
@@ -685,7 +689,17 @@ def prepare_release():
     date_part = (first.group(2) or "").strip()
     body = first.group(3)
     is_unreleased = header.lower() in UNRELEASED_HEADERS
-    fragment_paths, fragment_notes = collect_fragments(ROOT)
+    fork = (ROOT / "build/fork-version.json").is_file()
+    if fork and (header != interface_version or (input_version and input_version != header)):
+        raise ValueError("Set build/fork-version.json, interface.json and the fork changelog together")
+    if fork:
+        key = parse_semver_key(header)
+        if key is None or any(
+            prior >= key for tag in published if tag != header
+            and (prior := parse_semver_key(tag)) is not None
+        ):
+            raise ValueError("Fork version must be newer than all previous releases")
+    fragment_paths, fragment_notes = ([], "") if fork else collect_fragments(ROOT)
     has_fragments = bool(fragment_paths)
     prepend_new_section = False
     rolled_prereleases: list[str] = []
@@ -873,6 +887,7 @@ def prepare_release():
 
     stage_paths = [
         *RELEASE_FILES,
+        *([changelog_path.relative_to(ROOT).as_posix()] if fork else []),
         *([FRAGMENTS_DIR] if (ROOT / FRAGMENTS_DIR).exists() or fragment_paths else []),
     ]
     status = subprocess.check_output(
@@ -917,6 +932,7 @@ def publish_release():
     if release is not None and release["target_commitish"] != sha:
         raise ValueError(f"Draft {tag} belongs to another commit; rerun its original build")
 
+    prerelease = "-" in re.sub(r"-r[0-9]+$", "", version)
     packages = verify_packages(version)
     add_incremental_packages(version, packages)
     upload_assets = dict(packages)
@@ -932,7 +948,7 @@ def publish_release():
             "name": f"MaaPetit {tag}",
             "body": body,
             "draft": True,
-            "prerelease": True,
+            "prerelease": prerelease,
         })
 
     # Retry uploads only while this version remains a draft. Published assets are immutable.
@@ -949,10 +965,10 @@ def publish_release():
         if asset["state"] != "uploaded" or asset.get("digest") != f"sha256:{checksum}":
             raise ValueError(f"Uploaded asset checksum mismatch: {name}")
     published = api(f"releases/{release['id']}", "PATCH", {
-        "draft": False, "prerelease": True, "make_latest": "false", "body": body,
+        "draft": False, "prerelease": prerelease, "make_latest": "false" if prerelease else "true", "body": body,
     })
     write_outputs(published="true")
-    report(f"Published prerelease [{tag}]({published['html_url']}) with verified attachments.")
+    report(f"Published release [{tag}]({published['html_url']}) with verified attachments.")
 
 
 def main(argv: list[str] | None = None):

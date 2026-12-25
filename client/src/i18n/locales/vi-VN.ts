@@ -435,6 +435,9 @@ export default {
       "gotIt": "Đã hiểu"
   },
   changelog: {
+    upstreamNotice: 'Đã có bản chính thức {{version}}. Đang chờ nhánh này đồng bộ.',
+    upstream: 'Bản chính thức',
+    fork: 'Nhánh hiện tại',
       "viewButton": "Xem nhật ký thay đổi",
       "title": "Nhật ký thay đổi",
       "currentTab": "Phiên bản hiện tại",
@@ -1658,6 +1661,7 @@ export default {
     contact: 'Liên hệ',
     github: 'Kho mã GitHub',
     forkLicenseScope: 'Bản dựng này áp dụng AGPL-3.0-only. Chỉ mô-đun chuyển phiên trình duyệt và các bài kiểm thử của mô-đun này có thêm lựa chọn MITNC-1.0. Các thành phần bên thứ ba giữ giấy phép riêng.',
+    upstreamRepo: 'Kho chính thức:',
     unofficialBuildNotice: 'Đây là bản dựng không chính thức do wangyupwp duy trì.',
     supportProject: 'Ủng hộ dự án',
     supportProjectHint: 'Gắn sao cho {{projectName}} trên GitHub',

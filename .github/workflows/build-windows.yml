@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Target version (e.g. 0.10.0) or bump rule (patch / minor / major). Leave blank to auto-detect.'
+        description: 'Leave blank to use the committed version, or enter it exactly (e.g. 0.3.0-beta1-a1).'
         required: false
         default: ''
 
@@ -197,7 +197,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           version=$(uv run --no-project python -c 'import json; print(json.load(open("interface.json", encoding="utf-8-sig"))["version"])')
-          uv run --frozen --only-group release python scripts/render_release_card.py --version "$version" --output "artifacts/MaaPetit-v${version}-release-card.png"
+          uv run --frozen --only-group release python scripts/render_release_card.py --changelog client/src/fork-changelog.md --version "$version" --output "artifacts/MaaPetit-v${version}-release-card.png"
       - name: Publish a new project version
         id: publish
         env:

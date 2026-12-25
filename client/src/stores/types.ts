@@ -121,6 +121,7 @@ export interface GitHubFetchError {
 }
 
 export interface UpdateInfo {
+  upstreamVersion?: string;
   hasUpdate: boolean;
   versionName: string;
   releaseNote: string;

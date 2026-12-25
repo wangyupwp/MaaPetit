@@ -1,112 +1,18 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
-  changes:
-    name: Detect changed paths
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      python: ${{ steps.changes.outputs.python }}
-      client: ${{ steps.changes.outputs.client }}
-      rust: ${{ steps.changes.outputs.rust }}
-      docs: ${{ steps.changes.outputs.docs }}
-      github_yaml: ${{ steps.changes.outputs.github_yaml }}
-    steps:
-      # Pull requests use the files API. Only push comparisons need Git history.
-      - uses: actions/checkout@v6
-        if: github.event_name == 'push'
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - uses: dorny/paths-filter@v4
-        id: changes
-        with:
-          filters: |
-            python:
-              - 'src/**'
-              - 'tests/**'
-              - 'scripts/**'
-              - '.github/scripts/**'
-              - 'tasks/**'
-              - 'options/**'
-              - 'resource/**'
-              - 'ai/mcp_server.py'
-              - 'build/**'
-              - 'interface.json'
-              - '.python-version'
-              - 'pyproject.toml'
-              - 'uv.lock'
-              - 'client/src/utils/cuisineRecipes.ts'
-              - 'client/src/utils/cuisineRecipesEn.ts'
-              - 'client/package.json'
-              - 'client/src-tauri/Cargo.toml'
-              - 'client/src-tauri/crates/**/Cargo.toml'
-              - 'client/src-tauri/Cargo.lock'
-              - 'client/src-tauri/tauri.conf.json'
-              - '.github/workflows/ci.yml'
-            client:
-              - 'client/src/**'
-              - 'client/tests/**'
-              - 'client/public/**'
-              - 'client/index.html'
-              - 'client/package.json'
-              - 'client/pnpm-lock.yaml'
-              - 'client/tsconfig*.json'
-              - 'client/vite.config.*'
-              - 'client/vitest.config.*'
-              - '.node-version'
-              - '.github/workflows/ci.yml'
-            rust:
-              - 'client/package.json'
-              - 'client/src-tauri/**'
-              - 'tasks/**'
-              - 'resource/i18n/zh_cn.json'
-              - 'resource/i18n/en_us.json'
-              - 'rust-toolchain.toml'
-              - 'build/update-mirrors.json'
-              - 'build/resource-packs/living-icons.json'
-              - 'resource/data/diagnostic_images.json'
-              - 'resource/data/living_items.json'
-              - 'src/maapetit/agent/no_catch_minutes.json'
-              - 'client/src/data/aggregatorWikiIcons.json'
-              - '.github/workflows/ci.yml'
-            docs:
-              - 'docs/**'
-              - 'ai/**'
-              - 'licenses/**'
-              - 'changelog.d/**'
-              - 'README.md'
-              - 'README.en.md'
-              - 'CHANGELOG.md'
-              - 'LICENSE'
-              - 'THIRD_PARTY_NOTICES.md'
-              - 'src/maapetit/mcp/**'
-              - 'tests/test_docs_and_mcp.py'
-              - '.github/workflows/ci.yml'
-            github_yaml:
-              - '.github/**/*.yml'
-              - '.github/**/*.yaml'
-
   preflight:
     name: Preflight & Manifest Checks
-    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -117,7 +23,6 @@ jobs:
       - name: Verify source manifests & model hashes
         run: uv run --no-project python scripts/release.py check
       - name: Validate .github YAML files
-        if: needs.changes.outputs.github_yaml == 'true'
         run: |
           uv run --no-project --with pyyaml python - <<'PY'
           import pathlib, yaml
@@ -132,13 +37,10 @@ jobs:
               print(f"YAML OK: {p}")
           PY
       - name: Run lightweight docs & MCP tests
-        if: needs.changes.outputs.docs == 'true'
         run: PYTHONPATH=src uv run --no-project --with pytest pytest tests/test_docs_and_mcp.py -v
 
   python-checks:
     name: Python & Manifest Checks
-    needs: changes
-    if: needs.changes.outputs.python == 'true'
     runs-on: windows-2022
     timeout-minutes: 15
     env:
@@ -173,8 +75,6 @@ jobs:
 
   client-checks:
     name: Client Typecheck & Build
-    needs: changes
-    if: needs.changes.outputs.client == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -217,8 +117,6 @@ jobs:
             mode: linux-check
             os: ubuntu-24.04
             cache: v2-rust-linux-ci
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -296,35 +194,21 @@ jobs:
 
   ci-gate:
     name: CI Gate
-    needs: [changes, preflight, python-checks, client-checks, rust-checks]
+    needs: [preflight, python-checks, client-checks, rust-checks]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Verify all required CI jobs passed
         env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
-          PYTHON_REQUIRED: ${{ needs.changes.outputs.python }}
-          CLIENT_REQUIRED: ${{ needs.changes.outputs.client }}
-          RUST_REQUIRED: ${{ needs.changes.outputs.rust }}
           PYTHON_RESULT: ${{ needs.python-checks.result }}
           CLIENT_RESULT: ${{ needs.client-checks.result }}
           RUST_RESULT: ${{ needs.rust-checks.result }}
         run: |
-          echo "preflight=$PREFLIGHT_RESULT python=$PYTHON_RESULT client=$CLIENT_RESULT rust=$RUST_RESULT"
-          if [ "$CHANGES_RESULT" != "success" ] || [ "$PREFLIGHT_RESULT" != "success" ]; then
-            echo "::error::Change detection ($CHANGES_RESULT) or preflight ($PREFLIGHT_RESULT) failed"
-            exit 1
-          fi
-          check_job() {
-            local name=$1 required=$2 result=$3
-            if [[ "$result" == success || ( "$required" == false && "$result" == skipped ) ]]; then
-              return 0
+          for result in "$PREFLIGHT_RESULT" "$PYTHON_RESULT" "$CLIENT_RESULT" "$RUST_RESULT"; do
+            if [ "$result" != "success" ]; then
+              echo "::error::A required CI job did not pass ($result)"
+              exit 1
             fi
-            echo "::error::Job $name ended with result '$result' (required=$required)"
-            exit 1
-          }
-          check_job python-checks "$PYTHON_REQUIRED" "$PYTHON_RESULT"
-          check_job client-checks "$CLIENT_REQUIRED" "$CLIENT_RESULT"
-          check_job rust-checks "$RUST_REQUIRED" "$RUST_RESULT"
+          done

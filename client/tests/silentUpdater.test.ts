@@ -64,6 +64,7 @@ vi.mock('@/services/proxyService', () => ({ proxySettingsForUpdateDownload: () =
 vi.mock('@/services/updateService', async importOriginal => {
   const actual = await importOriginal<typeof import('../src/services/updateService')>();
   return {
+    ...actual,
     installUpdate: fixture.install,
     restartApp: fixture.restart,
     saveUpdateCompleteInfo: fixture.save,

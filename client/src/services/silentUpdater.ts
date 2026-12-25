@@ -227,7 +227,6 @@ export async function checkForSilentUpdate(force = false, onFailure?: () => void
     || import.meta.env.DEV
     || isDebugVersion(project?.version)
     || !project?.version
-    || !(project.github || project.mirrorchyan_rid)
     || state.updateCheckLoading
     || ['downloading', 'completed'].includes(state.downloadStatus)
     || ['installing', 'completed'].includes(state.installStatus)
@@ -244,10 +243,10 @@ export async function checkForSilentUpdate(force = false, onFailure?: () => void
   try {
     const result = await checkAndPrepareDownload({
       // GitHub lists all published versions without a channel-specific version pin.
-      resourceId: project.github ? '' : project.mirrorchyan_rid || '',
+      resourceId: '',
       currentVersion: project.version,
       userAgent: 'MaaPetit',
-      githubUrl: project.github,
+      githubUrl: 'https://github.com/wangyupwp/MaaPetit',
       proxyUrl: state.proxySettings?.url,
       projectName: project.name,
     });

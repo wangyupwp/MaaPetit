@@ -152,6 +152,7 @@ def verify_source():
         if path.stat().st_size != model["size"] or sha256(path) != model["sha256"]:
             raise ValueError(f"Resource model changed: {model['path']}")
     interface = read_json(ROOT / "interface.json")
+    verify_fork_version(ROOT, interface)
     for imported in interface.get("import", []):
         if not (ROOT / imported).is_file():
             raise ValueError(f"Missing interface import: {imported}")
@@ -762,6 +763,36 @@ def build_installer(stage_dir: Path, version: str, output_exe: Path, *,
     if not output_exe.is_file() or not output_exe.stat().st_size:
         raise ValueError("NSIS did not produce an installer")
     return output_exe
+
+
+def verify_fork_version(root: Path, interface: dict[str, object]) -> None:
+    import re
+    config = root / "build/fork-version.json"
+    if not config.is_file():
+        return
+    routes = read_json(root / "build/update-mirrors.json")
+    if (routes.get("repository") != "wangyupwp/MaaPetit" or routes.get("github_proxies")
+            or routes.get("sourceforge_project")):
+        raise ValueError("Updates must come directly from wangyupwp/MaaPetit")
+    data = read_json(config)
+    base, revision = data["upstream"], data["revision"]
+    number = r"(?:0|[1-9][0-9]*)"
+    if not re.fullmatch(rf"{number}\.{number}\.{number}(?:-beta\.?{number}(?:-a{number})?|-rc\.{number})?", base):
+        raise ValueError("Invalid upstream version")
+    if type(revision) is not int or not 0 <= revision <= 0xFFFFFFFF:
+        raise ValueError("Invalid fork revision")
+    version = f"{base}-r{revision}" if revision else base
+    if interface["version"] != version or interface["github"] != "https://github.com/wangyupwp/MaaPetit":
+        raise ValueError(f"Expected wangyupwp/MaaPetit version {version} in interface.json")
+    for path, expected in [("CHANGELOG.md", base), ("client/src/fork-changelog.md", version)]:
+        text = (root / path).read_text(encoding="utf-8-sig")
+        if path == "CHANGELOG.md":
+            text = re.sub(r"(?m)^(## \[v?\d+\.\d+\.\d+-beta)\.", r"\1", text)
+            expected = expected.replace("-beta.", "-beta")
+            if not re.search(rf"^## \[v?{re.escape(expected)}\]", text, re.M):
+                expected = re.sub(r"-a\d+$", "", expected)
+        if not re.search(rf"^## \[v?{re.escape(expected)}\]", text, re.M):
+            raise ValueError(f"Missing {expected} in {path}")
 
 
 def re_version(version: str) -> bool:

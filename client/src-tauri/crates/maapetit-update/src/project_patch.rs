@@ -123,7 +123,7 @@ fn verify_snapshot(files: &BTreeMap<String, String>) -> Result<(), String> {
             return Err(format!("更新包文件清单无效：{name}"));
         }
     }
-    if !files.contains_key("interface.json") || !files.contains_key("MaaPetit.exe") {
+    if !files.contains_key("interface.json") || !files.contains_key(if cfg!(windows) { "MaaPetit.exe" } else { "MaaPetit" }) {
         return Err("更新包缺少程序文件清单".into());
     }
     Ok(())
@@ -186,11 +186,75 @@ fn remove_empty_tree(path: &Path) -> Result<(), String> {
     std::fs::remove_dir(path).map_err(|e| e.to_string())
 }
 
+fn signed_snapshot(root: &Path, version: &str) -> Result<BTreeMap<String, String>, String> {
+    let load = |name: &str| {
+        std::fs::read(checked_join(root, name)?).map_err(|e| e.to_string())
+    };
+    let raw = load("integrity-manifest.json")?;
+    let sig = load("integrity-manifest.sig")?;
+    let mut message = b"maapetit-integrity-manifest-v1\n".to_vec();
+    message.extend_from_slice(&raw);
+    ring::signature::UnparsedPublicKey::new(
+        &ring::signature::ED25519,
+        maapetit_config::release_key::OFFICIAL_PUBLIC_KEY,
+    )
+    .verify(&message, &sig)
+    .map_err(|_| "Invalid wangyupwp/MaaPetit release signature")?;
+    let manifest: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+    let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    if manifest["version"] != version || manifest["schema_version"] != 1
+        || manifest["platform"] != platform || !manifest["symlinks"].as_object().is_some_and(|s| s.is_empty())
+    {
+        return Err("Incompatible signed update".into());
+    }
+    let mut files = BTreeMap::from([
+        ("integrity-manifest.json".to_owned(), format!("{:x}", Sha256::digest(raw))),
+        ("integrity-manifest.sig".to_owned(), format!("{:x}", Sha256::digest(sig))),
+    ]);
+    for tier in ["tier1", "tier2"] {
+        for (name, entry) in manifest[tier].as_object().ok_or("Missing signed file list")? {
+            let hash = entry["sha256"].as_str().ok_or("Missing signed hash")?;
+            if files.insert(name.clone(), hash.to_owned()).is_some() {
+                return Err("Duplicate signed path".into());
+            }
+        }
+    }
+    verify_snapshot(&files)?;
+    Ok(files)
+}
+
+pub(super) fn verify_full(root: &Path, target: &Path, requested: &str) -> Result<(), String> {
+    let version = requested.strip_prefix('v').unwrap_or(requested);
+    let text = std::fs::read_to_string(checked_join(target, "interface.json")?).map_err(|e| e.to_string())?;
+    let current: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    if !crate::fork_version::newer(version, current["version"].as_str().unwrap_or_default()) {
+        return Err("Expected a newer fork release".into());
+    }
+    let files = signed_snapshot(root, version)?;
+    let mut actual = BTreeSet::new();
+    collect_files(root, root, &mut actual)?;
+    if actual.iter().ne(files.keys()) {
+        return Err("Package differs from signed file list".into());
+    }
+    for (name, hash) in files {
+        if hash_file(&checked_join(root, &name)?)? != hash {
+            return Err(format!("Invalid signed file: {name}"));
+        }
+    }
+    check_version(root, version)
+}
+
 fn apply(extract: &Path, target: &Path, new_version: &str) -> Result<(), String> {
     let text = std::fs::read_to_string(extract.join("changes.json")).map_err(|e| e.to_string())?;
     let patch: Patch = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     if patch.maapetit_patch != 1 || patch.to_version != new_version.trim_start_matches('v') {
         return Err("增量包格式或目标版本不匹配".into());
+    }
+    if !crate::fork_version::newer(&patch.to_version, &patch.from_version)
+        || signed_snapshot(target, &patch.from_version)? != patch.base_files
+        || signed_snapshot(extract, &patch.to_version)? != patch.target_files
+    {
+        return Err("Patch does not match signed releases".into());
     }
     verify_snapshot(&patch.base_files)?;
     verify_snapshot(&patch.target_files)?;

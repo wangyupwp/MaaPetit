@@ -48,3 +48,33 @@ mod tests {
         assert!(!is_official_asset("https://aka.ms/vc14/vc_redist.x64.exe"));
     }
 }
+
+pub mod fork_version;
+
+/// Detached signature for disk images, which have no directly readable manifest.
+pub async fn fetch_signature(url: &str, proxy: Option<&str>) -> Result<Vec<u8>, String> {
+    let mut client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20));
+    if let Some(proxy) = proxy {
+        client = client.proxy(reqwest::Proxy::all(proxy).map_err(|e| e.to_string())?);
+    }
+    let mut response = client.build().map_err(|e| e.to_string())?
+        .get(url).send().await.and_then(reqwest::Response::error_for_status)
+        .map_err(|e| e.to_string())?;
+    let mut signature = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        if signature.len() + chunk.len() > 64 {
+            return Err("Invalid signature length".into());
+        }
+        signature.extend_from_slice(&chunk);
+    }
+    Ok(signature)
+}
+
+pub fn verify_digest(name: &str, digest: &str, signature: &[u8]) -> Result<(), String> {
+    ring::signature::UnparsedPublicKey::new(
+        &ring::signature::ED25519,
+        maapetit_config::release_key::OFFICIAL_PUBLIC_KEY,
+    )
+    .verify(format!("maapetit-dmg-v1\n{name}\n{digest}").as_bytes(), signature)
+    .map_err(|_| "Invalid disk image signature".to_string())
+}

@@ -3,7 +3,6 @@ from __future__ import annotations
 import io
 import json
 import os
-from itertools import takewhile
 from pathlib import Path
 import tarfile
 import tempfile
@@ -110,13 +109,16 @@ class ReleaseCacheTests(unittest.TestCase):
         key = next(line for line in build.splitlines() if line.lstrip().startswith("key: client-prebuilt-"))
         hashed = key.split("hashFiles(", 1)[1].split(")", 1)[0]
         ci = (workflows / "ci.yml").read_text(encoding="utf-8")
-        paths = ci.split("filters: |", 1)[1].split("rust:\n", 1)[1].splitlines()
-        rust = {line.strip() for line in takewhile(lambda line: line.lstrip().startswith("- "), paths)}
+        self.assertIn("  workflow_dispatch:", ci)
+        self.assertNotIn("  push:", ci)
+        self.assertNotIn("  pull_request:", ci)
+        self.assertNotIn("needs.changes", ci)
+        self.assertIn("  rust-checks:", ci)
+        self.assertIn("cargo test --workspace --locked", ci)
         for rel in release.CLIENT_EMBEDDED_INPUTS:
             with self.subTest(path=rel):
                 self.assertIn(f"'{rel}'", hashed)
                 self.assertIn(rel, publish_release.CLIENT_CHANGE_PATHS)
-                self.assertIn(f"- '{rel}'", rust)
 
     def test_collect_dependency_licenses_supports_compressed_crate_cache(self):
         with tempfile.TemporaryDirectory() as tmp:

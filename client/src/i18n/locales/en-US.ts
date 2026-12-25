@@ -559,6 +559,9 @@ export default {
       "gotIt": "Got it"
   },
   changelog: {
+    upstreamNotice: 'Official {{version}} is available. Waiting for this fork to sync.',
+    upstream: 'Official',
+    fork: 'Current fork',
       "viewButton": "View changelog",
       "title": "Changelog",
       "currentTab": "Current version",
@@ -1782,6 +1785,7 @@ export default {
     contact: 'Contact',
     github: 'GitHub Repository',
     forkLicenseScope: 'This build remains under AGPL-3.0-only. Only the browser session handoff module and its tests also offer MITNC-1.0 as an alternative. Third-party components retain their own licenses.',
+    upstreamRepo: 'Official repository:',
     unofficialBuildNotice: 'This is an unofficial build maintained by wangyupwp.',
     supportProject: 'Support the project',
     supportProjectHint: 'Star {{projectName}} on GitHub',

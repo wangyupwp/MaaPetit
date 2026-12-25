@@ -5,11 +5,15 @@ import { useTranslation } from 'react-i18next';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import clsx from 'clsx';
 
+import forkMarkdown from '@/fork-changelog.md?raw';
 import { useAppStore } from '@/stores/appStore';
 import { simpleMarkdownToHtml } from '@/services/contentResolver';
 import {
   findChangelogEntryForVersion,
   isDebugVersion,
+  isForkRelease,
+  compareVersions,
+  splitForkVersion,
   loadLocalChangelog,
   normalizeChangelogVersion,
   parseChangelogEntries,
@@ -69,18 +73,32 @@ type LoadState =
   | { status: 'ready'; entries: ChangelogEntry[] }
   | { status: 'error'; entries: ChangelogEntry[] };
 
+
 export function ChangelogModal({ onClose, initialTab = 'current' }: ChangelogModalProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const currentVersion = useAppStore((state) => state.projectInterface?.version || '');
-  const normalizedCurrent = normalizeChangelogVersion(currentVersion);
 
   const [tab, setTab] = useState<ChangelogTab>(initialTab);
-  const tabBody = useTabEntry(tab);
+  const [source, setSource] = useState<'upstream' | 'fork'>('upstream');
+  const { upstream } = splitForkVersion(currentVersion);
+  const requested = source === 'fork' ? normalizeChangelogVersion(currentVersion) : upstream;
+  const tabBody = useTabEntry(`${source}:${tab}`);
   const [selectedHistoryVersion, setSelectedHistoryVersion] = useState('');
-  const [loadState, setLoadState] = useState<LoadState>({ status: 'loading', entries: [] });
+  const [upstreamLog, setUpstreamLog] = useState<LoadState>({ status: 'loading', entries: [] });
+  const forkLog = useMemo<LoadState>(() => ({
+    status: 'ready', entries: parseChangelogEntries(forkMarkdown),
+  }), []);
+  const loadState = source === 'fork' ? forkLog : upstreamLog;
+  const normalizedCurrent = useMemo(() => {
+    const find = (v: string) => loadState.entries.find(e => e.version === v)?.version
+      ?? loadState.entries.find(e => isForkRelease(e.version) && isForkRelease(v)
+        && compareVersions(e.version, v) === 0)?.version;
+    return find(requested) ?? (source === 'upstream' ? find(requested.replace(/-a\d+$/, '')) : undefined)
+      ?? requested;
+  }, [loadState.entries, requested, source]);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   useModalFocusTrap({
@@ -91,20 +109,18 @@ export function ChangelogModal({ onClose, initialTab = 'current' }: ChangelogMod
 
   useEffect(() => {
     let cancelled = false;
-    setLoadState({ status: 'loading', entries: [] });
+    setUpstreamLog({ status: 'loading', entries: [] });
 
     void loadLocalChangelog()
       .then((markdown) => {
         if (cancelled) return;
         const parsed = parseChangelogEntries(markdown);
-        setLoadState({ status: 'ready', entries: parsed });
-        const matched = findChangelogEntryForVersion(parsed, currentVersion);
-        setSelectedHistoryVersion(matched?.version ?? parsed[0]?.version ?? '');
+        setUpstreamLog({ status: 'ready', entries: parsed });
       })
       .catch((err) => {
         if (cancelled) return;
         loggers.ui.warn('读取本地 CHANGELOG.md 失败:', err);
-        setLoadState({ status: 'error', entries: [] });
+        setUpstreamLog({ status: 'error', entries: [] });
       });
 
     return () => {
@@ -113,8 +129,8 @@ export function ChangelogModal({ onClose, initialTab = 'current' }: ChangelogMod
   }, [currentVersion, reloadNonce]);
 
   const selection = useMemo(
-    () => resolveChangelogSelection(loadState.entries, currentVersion, tab, selectedHistoryVersion),
-    [loadState.entries, currentVersion, tab, selectedHistoryVersion],
+    () => resolveChangelogSelection(loadState.entries, normalizedCurrent, tab, selectedHistoryVersion),
+    [loadState.entries, normalizedCurrent, tab, selectedHistoryVersion],
   );
 
   const handleLinkClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
@@ -184,6 +200,27 @@ export function ChangelogModal({ onClose, initialTab = 'current' }: ChangelogMod
             </button>
           </header>
 
+          <div className="mx-5 mt-3 flex flex-wrap gap-1 rounded-lg bg-bg-tertiary p-1 self-start shrink-0">
+            {(['upstream', 'fork'] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={source === id}
+                className={clsx(
+                  'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                  source === id ? 'mp-btn-selected' : 'text-text-secondary hover:bg-bg-hover',
+                )}
+                onClick={() => {
+                  if (source === id) return;
+                  setSource(id);
+                  setSelectedHistoryVersion('');
+                }}
+              >
+                {id === 'upstream' ? t('changelog.upstream') : t('changelog.fork')}
+              </button>
+            ))}
+          </div>
+
           {/* 当前版本 / 历史版本切换栏 */}
           {loadState.status === 'ready' && loadState.entries.length > 0 && (
             <div className="mx-5 my-2.5 min-w-0 self-start shrink-0 flex">
@@ -219,7 +256,7 @@ export function ChangelogModal({ onClose, initialTab = 'current' }: ChangelogMod
           )}
 
           {/* 主体内容 */}
-          <div ref={tabBody} className="flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden">
+          <div key={source} ref={tabBody} className="flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden">
             {loadState.status === 'loading' ? (
               <div className="flex-1 min-h-48 flex items-center justify-center gap-2 text-text-secondary p-6">
                 <Loader2 className="w-5 h-5 animate-spin text-accent" />

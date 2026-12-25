@@ -22,23 +22,34 @@ class _SemVerPart:
     text: str = ""
 
 
-SemVerKey = tuple[tuple[int, int, int], int, tuple[_SemVerPart, ...]]
+SemVerKey = tuple[tuple[int, int, int], int, tuple[_SemVerPart, ...], int]
 
 
 def parse_semver_key(version: str) -> SemVerKey | None:
     """Return a SemVer 2.0.0 ordering key where 0.1.16 < 0.1.17-beta.1 < 0.1.17-beta.2 < 0.1.17."""
+    suffix = re.search(r"-r(0|[1-9][0-9]{0,9})$", version)
+    revision = int(suffix[1]) if suffix else 0
+    if suffix:
+        version = version[:suffix.start()]
+    if revision > 0xFFFFFFFF or re.search(r"-r[0-9]+$", version):
+        return None
+    # Map both historical beta.N and compact betaN to numeric SemVer fields.
+    beta = re.fullmatch(r"(\d+\.\d+\.\d+)-beta\.?(0|[1-9]\d*)(?:-a(0|[1-9]\d*))?", version)
+    if beta:
+        stage = "1" if beta[3] is None else "0." + beta[3]
+        version = f"{beta[1]}-beta.{beta[2]}.{stage}"
     match = _VERSION_RE.fullmatch(version)
     if match is None:
         return None
     core = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
     prerelease = match.group(4)
     if not prerelease:
-        return (core, 1, ())
+        return (core, 1, (), revision)
     parts = tuple(
         _SemVerPart(False, num=int(part)) if part.isdigit() else _SemVerPart(True, text=part)
         for part in prerelease.split(".")
     )
-    return (core, 0, parts)
+    return (core, 0, parts, revision)
 
 
 def checked_path(name: str) -> str:

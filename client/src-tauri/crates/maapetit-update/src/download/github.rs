@@ -169,17 +169,21 @@ pub async fn get_github_releases(
     owner: String,
     repo: String,
     proxy_url: Option<String>,
-    custom_mirrors: Option<Vec<String>>,
-    custom_mirrors_only: Option<bool>,
+    _custom_mirrors: Option<Vec<String>>,
+    _custom_mirrors_only: Option<bool>,
 ) -> Result<Vec<GitHubRelease>, GitHubFetchError> {
-    let github_pat = resolve_github_pat(state)?;
+    let github_pat = match (owner.as_str(), repo.as_str()) {
+        ("wangyupwp", "MaaPetit") => resolve_github_pat(state)?,
+        ("architect9331", "MaaPetit") => None,
+        _ => return Err(GitHubFetchError::InvalidResponse { message: "Unknown repository".into() }),
+    };
     get_github_releases_with_pat(
         owner,
         repo,
         github_pat.as_deref(),
         proxy_url,
-        custom_mirrors,
-        custom_mirrors_only,
+        None,
+        Some(false),
     )
     .await
 }
@@ -206,7 +210,7 @@ pub(crate) async fn get_github_releases_with_pat(
     custom_mirrors_only: Option<bool>,
 ) -> Result<Vec<GitHubRelease>, GitHubFetchError> {
     let url = format!(
-        "https://api.github.com/repos/{}/{}/releases?per_page=20",
+        "https://api.github.com/repos/{}/{}/releases?per_page=100",
         owner, repo
     );
 
@@ -265,7 +269,9 @@ pub(crate) async fn get_github_releases_with_pat(
                         IntegritySource::Mirror
                     };
                     info!("[检查更新] 线路可用: {} ({})", route.label, route.url);
-                    update_mirrors::remember(&releases, source);
+                    if official_repository {
+                        update_mirrors::remember(&releases, source);
+                    }
                     return Ok(releases);
                 }
                 errors.push(format!("{}: 未找到发布包", route.label));
@@ -545,9 +551,12 @@ pub async fn get_github_release_by_version(
     repo: String,
     target_version: String,
     proxy_url: Option<String>,
-    custom_mirrors: Option<Vec<String>>,
-    custom_mirrors_only: Option<bool>,
+    _custom_mirrors: Option<Vec<String>>,
+    _custom_mirrors_only: Option<bool>,
 ) -> Result<Option<GitHubRelease>, GitHubFetchError> {
+    if owner != "wangyupwp" || repo != "MaaPetit" {
+        return Err(GitHubFetchError::InvalidResponse { message: "Unknown update repository".into() });
+    }
     let github_pat = resolve_github_pat(state)?;
     get_github_release_by_version_with_pat(
         owner,
@@ -555,8 +564,8 @@ pub async fn get_github_release_by_version(
         target_version,
         github_pat.as_deref(),
         proxy_url,
-        custom_mirrors,
-        custom_mirrors_only,
+        None,
+        Some(false),
     )
     .await
 }

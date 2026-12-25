@@ -24,7 +24,6 @@ import {
 interface ResolvedContent {
   description: string;
   license: string;
-  contact: string;
   iconPath: string | undefined;
 }
 
@@ -47,7 +46,6 @@ export function AboutSection() {
   const [resolvedContent, setResolvedContent] = useState<ResolvedContent>({
     description: '',
     license: '',
-    contact: '',
     iconPath: undefined,
   });
   const [isLoading, setIsLoading] = useState(true);
@@ -79,15 +77,14 @@ export function AboutSection() {
 
       const options = { translations, basePath };
 
-      const [description, license, contact, iconPath] = await Promise.all([
+      const [description, license, iconPath] = await Promise.all([
         resolveContent(projectInterface.description, options),
         resolveContent(projectInterface.license, options),
-        resolveContent(projectInterface.contact, options),
         loadIconAsDataUrl(projectInterface.icon, basePath, translations),
       ]);
 
       if (cancelled) return;
-      setResolvedContent({ description, license, contact, iconPath });
+      setResolvedContent({ description, license, iconPath });
       setIsLoading(false);
     };
 
@@ -273,7 +270,7 @@ export function AboutSection() {
         <div className="text-sm font-bold text-error">{t('about.freeNoticeTitle')}</div>
         <p className="text-reading leading-5 text-text-primary">{t('about.freeNoticeBody')}</p>
         <p className="text-xs leading-5 text-text-secondary">
-          {t('about.freeNoticeChannels')}{' '}
+          {t('about.upstreamRepo')}{' '}
           <a
             href={officialRepositoryUrl}
             target="_blank"
@@ -294,34 +291,21 @@ export function AboutSection() {
         <p className="text-xs leading-5 text-text-muted">{t('about.freeNoticeMirrorNote')}</p>
       </div>
 
-      {/* 联系方式与许可证（上下两行左对齐） */}
+      {/* 许可证 */}
       {isLoading ? (
         <div className="mp-card py-6 flex items-center justify-center">
           <Loader2 className="w-5 h-5 animate-spin text-accent" />
         </div>
       ) : (
-        (resolvedContent.contact || resolvedContent.license) && (
-          <div hidden={!show('about.contact', 'about.license')} className="mp-card divide-y divide-border">
-            {resolvedContent.contact && (
-              <div hidden={!show('about.contact')} className="px-4 py-3 space-y-1">
-                <div className="mp-set-row-label">{t('about.contact')}</div>
-                <div className="text-xs leading-5 text-text-secondary">
-                  {renderMarkdown(resolvedContent.contact)}
-                </div>
-              </div>
-            )}
-
-            {resolvedContent.license && (
-              <div hidden={!show('about.license')} className="px-4 py-3 space-y-1">
-                <div className="mp-set-row-label">{t('about.license')}</div>
-                <div className="font-mono text-xs leading-5 text-text-secondary">
-                  {renderMarkdown(resolvedContent.license)}
-                </div>
-                <div className="text-sm leading-5 text-text-secondary">
-                  {t('about.forkLicenseScope')}
-                </div>
-              </div>
-            )}
+        resolvedContent.license && (
+          <div hidden={!show('about.license')} className="mp-card px-4 py-3 space-y-1">
+            <div className="mp-set-row-label">{t('about.license')}</div>
+            <div className="font-mono text-xs leading-5 text-text-secondary">
+              {renderMarkdown(resolvedContent.license)}
+            </div>
+            <div className="text-sm leading-5 text-text-secondary">
+              {t('about.forkLicenseScope')}
+            </div>
           </div>
         )
       )}

@@ -38,9 +38,7 @@ fn select(
         .filter(|release| !release.draft)
         .filter_map(|release| {
             let version = Version::parse(release.tag_name.strip_prefix('v')?).ok()?;
-            if &version <= current
-                || !matches!(version.pre.as_str().split('.').next(), Some("" | "beta" | "rc"))
-            {
+            if !crate::fork_version::newer(&release.tag_name, &current.to_string()) {
                 return None;
             }
             let name = format!("MaaPetit-{}-win-x86_64.zip", release.tag_name);
@@ -63,7 +61,7 @@ fn select(
             });
             Some(Offer { version, package })
         })
-        .max_by(|a, b| a.version.cmp(&b.version))
+        .max_by_key(|o| crate::fork_version::key(&o.version.to_string()))
 }
 
 /// Integrity metadata must originate at GitHub, even if a download uses a mirror.
@@ -82,7 +80,7 @@ pub async fn check(state: &AppConfigState) -> Result<Option<Offer>, String> {
         client = client.proxy(reqwest::Proxy::all(proxy).map_err(|_| "Invalid proxy")?);
     }
     let url = format!(
-        "https://api.github.com/repos/{}/releases?per_page=20",
+        "https://api.github.com/repos/{}/releases?per_page=100",
         update_mirrors::CONFIG.repository
     );
     let mut request = client
@@ -175,6 +173,7 @@ pub async fn install(state: &AppConfigState, version: &str) -> Result<(), String
         crate::apply_full_update(
             extracted.to_string_lossy().into_owned(),
             base.to_string_lossy().into_owned(),
+            offer.version.to_string(),
         )
     })
     .await
@@ -189,6 +188,8 @@ mod tests {
         let releases = serde_json::from_value(serde_json::json!([
             {"tag_name":"v1.1.0-beta.2","name":"beta","prerelease":true,"assets":[]},
             {"tag_name":"v1.0.1","name":"stable","prerelease":false,"assets":[]},
+            {"tag_name":"v2.0.0-beta1-a1","name":"alpha","prerelease":true,"assets":[]},
+            {"tag_name":"v2.0.0-rc.1","name":"rc","prerelease":true,"assets":[]},
             {"tag_name":"v2.0.0-ci.1","name":"ci","prerelease":true,"assets":[]},
             {"tag_name":"v3.0.0","name":"draft","draft":true,"prerelease":false,"assets":[]}
         ])).unwrap();

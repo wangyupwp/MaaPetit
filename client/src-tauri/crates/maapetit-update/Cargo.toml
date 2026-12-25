@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+ring.workspace = true
 semver.workspace = true
 tempfile = "3"
 maapetit-config.workspace = true

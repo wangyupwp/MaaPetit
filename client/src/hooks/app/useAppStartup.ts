@@ -1,3 +1,4 @@
+import forkMarkdown from '@/fork-changelog.md?raw';
 import { initializeExploration } from '@/services/explorationService';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAppStore, flushSaveConfig } from '@/stores/appStore';
@@ -512,8 +513,8 @@ export function useAppStartup(
       if (!autoStart && currentVersionNow && !isDebugVersion(currentVersionNow)) {
         const pending = peekUpdateCompleteInfo();
         const lastSeen = getLastSeenAppVersion();
-        let changelog = '';
-        if (isTauri() && (!pending?.releaseNote || lastSeen !== currentVersionNow)) {
+        let changelog = forkMarkdown.includes(`## [${currentVersionNow.replace(/^v/, '')}]`) ? forkMarkdown : '';
+        if (!changelog && isTauri() && (!pending?.releaseNote || lastSeen !== currentVersionNow)) {
           try {
             changelog = await invoke<string>('read_local_file', { filename: 'CHANGELOG.md' });
           } catch {

@@ -57,6 +57,24 @@ describe('runtime package selection', () => {
   });
 });
 describe('unified update selection', () => {
+  it('uses upstream only for notices even if configured as the update source', async () => {
+    invokeMock.mockImplementation(async (_cmd, args) => args.owner === 'architect9331'
+      ? [{ tag_name: 'v9.0.0', draft: false, assets: [] }] : []);
+    const offer = await checkAndPrepareDownload({
+      resourceId: 'MaaPetit', currentVersion: '1.0.0-r10', githubUrl: 'https://github.com/architect9331/MaaPetit',
+    });
+    expect(offer).toMatchObject({ hasUpdate: false, upstreamVersion: 'v9.0.0' });
+    expect(offer?.downloadUrl).toBeUndefined();
+  });
+
+  it('reports no update when only public alpha builds exist', async () => {
+    invokeMock.mockResolvedValue([{ tag_name: 'v2.0.0-beta1-a1', draft: false, assets: [] }]);
+    const result = await checkAndPrepareDownload({ resourceId: '', currentVersion: '1.0.0' });
+    expect(result?.hasUpdate).toBe(false);
+    expect(result?.upstreamVersion).toBeUndefined();
+    expect(result?.downloadUrl).toBeUndefined();
+  });
+
   it('checks the configured fork and accepts an empty release list', async () => {
     const { readFileSync } = await import('node:fs');
     const project = JSON.parse(readFileSync(new URL('../../interface.json', import.meta.url), 'utf8'));
@@ -73,13 +91,16 @@ describe('unified update selection', () => {
   });
 
   it.each([
+    ['v1.0.0-beta1-a1', 'v1.0.0-beta1'],
+    ['v1.0.0-r9', 'v1.0.0-r10'],
+    ['v1.0.0-beta.5-r19', 'v1.0.0-beta.6-r0'],
     ['v1.0.1', 'v1.1.0-beta.2'],
     ['v1.1.0-beta.2', 'v1.1.0'],
-  ])('selects %s → %s even with legacy stable settings', async (older, newest) => {
-    const releases = [older, 'v3.0.0-ci.1', newest, 'v4.0.0'].map(tag => ({
+  ])('selects %s → %s while skipping alpha, RC, CI and drafts', async (older, newest) => {
+    const releases = [older, 'v3.0.0-ci.1', 'v3.0.0-beta2-a1', 'v3.0.0-beta2-a2-r1', 'v3.0.0-rc.1', newest, 'v4.0.0'].map(tag => ({
       tag_name: tag, draft: tag === 'v4.0.0', prerelease: tag.includes('-'), body: '',
       assets: [{ name: `MaaPetit-${tag}-win-x86_64.zip`, size: 1024,
-        browser_download_url: 'https://example.invalid/app.zip' }],
+        browser_download_url: `https://github.com/wangyupwp/MaaPetit/releases/download/${tag}/MaaPetit-${tag}-win-x86_64.zip` }],
     }));
     invokeMock.mockImplementation(async cmd => cmd === 'get_github_releases' ? releases : undefined);
     const offer = await checkAndPrepareDownload({
@@ -95,10 +116,17 @@ describe('pending update recovery', () => {
   const stable = { ...beta, versionName: 'v0.3.0', channel: 'stable', downloadSavePath: 'stable.zip', timestamp: 2 };
   beforeEach(() => { vi.mocked(exists).mockReset().mockResolvedValue(true); });
 
-  it.each([beta, { ...beta, channel: undefined }, { ...beta, versionName: 'v0.3.0-rc.1', channel: 'stable' }])(
+  it.each([beta, { ...beta, channel: undefined }, { ...beta, versionName: 'v0.3.0-beta3', channel: 'stable' }])(
     'accepts a cached prerelease despite the legacy stable preference: %j', async info => {
       savePendingUpdateInfo(info);
       await expect(getPendingUpdateInfo('v0.2.6', 'stable')).resolves.toEqual(info);
+    },
+  );
+
+  it.each(['v0.3.0-rc.1', 'v0.3.0-beta3-a1', 'v0.3.0-beta3-a1-r2'])(
+    'rejects cached non-public-channel updates: %s', async versionName => {
+      savePendingUpdateInfo({ ...beta, versionName });
+      expect(await getPendingUpdateInfo('v0.2.6', 'beta')).toBeNull();
     },
   );
 
@@ -212,14 +240,14 @@ describe('installUpdate concurrency', () => {
 
   it('returns the same in-flight install result and installed path to duplicate callers instead of false', async () => {
     let resolveOpen: (() => void) | undefined;
-    openPathMock.mockImplementation(
-      () => new Promise<void>((resolve) => { resolveOpen = resolve; }),
+    invokeMock.mockImplementation(async (cmd: string) => cmd === "apply_full_update"
+      ? new Promise<void>((resolve) => { resolveOpen = resolve; }) : undefined,
     );
 
     const onInstalledPathFirst = vi.fn();
     const onInstalledPathSecond = vi.fn();
     const options = {
-      zipPath: 'C:\\tmp\\MaaPetit-Setup.exe',
+      zipPath: 'C:\\tmp\\MaaPetit.zip',
       targetDir: 'C:\\MaaPetit',
       newVersion: '0.2.3',
     };
@@ -227,14 +255,14 @@ describe('installUpdate concurrency', () => {
     const second = installUpdate({ ...options, onInstalledPath: onInstalledPathSecond });
 
     // Let both callers reach the shared in-flight promise, then finish the installer.
-    await vi.waitFor(() => expect(openPathMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(invokeMock.mock.calls.filter(c => c[0] === "apply_full_update")).toHaveLength(1));
     resolveOpen?.();
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
-    expect(onInstalledPathFirst).toHaveBeenCalledWith('C:\\tmp\\MaaPetit-Setup.exe');
-    expect(onInstalledPathSecond).toHaveBeenCalledWith('C:\\tmp\\MaaPetit-Setup.exe');
+    expect(onInstalledPathFirst).toHaveBeenCalledWith('C:\\tmp\\MaaPetit.zip');
+    expect(onInstalledPathSecond).toHaveBeenCalledWith('C:\\tmp\\MaaPetit.zip');
   });
 
-  it('reports the fallback exe path via store and onInstalledPath when incremental patch falls back to an exe installer', async () => {
+  it('rejects an external installer fallback', async () => {
     const patchPath = 'C:\\MaaPetit\\cache\\MaaPetit-v0.2.3-from-v0.2.2.patch.zip';
     const exePath = 'C:\\MaaPetit\\cache\\MaaPetit-v0.2.3-win-x86_64-setup.exe';
     storeState.downloadSavePath = patchPath;
@@ -261,7 +289,7 @@ describe('installUpdate concurrency', () => {
     });
     const onInstalledPath = vi.fn();
 
-    const ok = await installUpdate({
+    await expect(installUpdate({
       zipPath: patchPath,
       targetDir: 'C:\\MaaPetit',
       newVersion: 'v0.2.3',
@@ -272,13 +300,9 @@ describe('installUpdate concurrency', () => {
         size: 1024,
       },
       onInstalledPath,
-    });
-
-    expect(ok).toBe(true);
-    expect(openPathMock).toHaveBeenCalledWith(exePath);
-    expect(storeState.setDownloadSavePath).toHaveBeenCalledWith(exePath);
-    expect(storeState.downloadSavePath).toBe(exePath);
-    expect(onInstalledPath).toHaveBeenCalledWith(exePath);
+    })).rejects.toThrow('Untrusted update URL');
+    expect(openPathMock).not.toHaveBeenCalled();
+    expect(onInstalledPath).not.toHaveBeenCalled();
   });
 
   it('reports the fallback zip path when incremental patch falls back to a full zip archive', async () => {
@@ -315,7 +339,7 @@ describe('installUpdate concurrency', () => {
       newVersion: 'v0.2.3',
       updateType: 'incremental',
       fullPackage: {
-        url: 'https://example.invalid/MaaPetit-v0.2.3-win-x86_64.zip',
+        url: 'https://github.com/wangyupwp/MaaPetit/releases/download/v0.2.3/MaaPetit-v0.2.3-win-x86_64.zip',
         filename: 'MaaPetit-v0.2.3-win-x86_64.zip',
         size: 2048,
       },
@@ -388,7 +412,7 @@ describe('release download section stripping', () => {
     expect(pending?.releaseNote).toBe('### ✨ 新功能\n- 新增自动更新日志过滤');
   });
 
-  it('falls back to fallbackReleaseNote when GitHub body only contains the download table', async () => {
+  it('does not fall back to MirrorChyan when release notes are empty', async () => {
     const onlyTable = [
       '<!-- MAAPETIT-DOWNLOAD-TABLE:START -->',
       '### 下载指引',
@@ -418,7 +442,7 @@ describe('release download section stripping', () => {
           assets: [{
             name: 'MaaPetit-v0.3.0-beta.4-win-x86_64.zip',
             size: 1024,
-            browser_download_url: 'https://example.invalid/MaaPetit-v0.3.0-beta.4-win-x86_64.zip',
+            browser_download_url: 'https://github.com/wangyupwp/MaaPetit/releases/download/v0.3.0-beta.4/MaaPetit-v0.3.0-beta.4-win-x86_64.zip',
           }],
         }];
       }
@@ -432,6 +456,7 @@ describe('release download section stripping', () => {
       githubUrl: 'https://github.com/wangyupwp/MaaPetit',
     });
     expect(result?.hasUpdate).toBe(true);
-    expect(result?.releaseNote).toBe('### ✨ 新功能\n- 来自 Mirror酱 的更新说明');
+    expect(result?.releaseNote).toBe('');
+    expect(invokeMock.mock.calls.some(c => c[0] === 'check_mirrorchyan_update')).toBe(false);
   });
 });

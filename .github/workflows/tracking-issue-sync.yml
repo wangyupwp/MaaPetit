@@ -3,8 +3,6 @@ name: Tracking Issue Sync
 on:
   issues:
     types: [opened, edited, closed, reopened]
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       tracking_issue:

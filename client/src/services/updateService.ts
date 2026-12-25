@@ -1,6 +1,4 @@
-// MirrorChyan / GitHub 更新检查服务
-// API 文档: https://github.com/MirrorChyan/docs
-
+// Only signed wangyupwp/MaaPetit packages are installable.
 import type { DownloadProgress, UpdateInfo } from '@/stores/appStore';
 import type { FullUpdatePackage, GitHubFetchError } from '@/stores/types';
 import { useAppStore } from '@/stores/appStore';
@@ -11,8 +9,7 @@ import { detectPlatform, getCacheDir, isTauri, joinPath } from '@/utils/paths';
 import { invoke } from '@tauri-apps/api/core';
 import { dirname } from '@tauri-apps/api/path';
 import { exists } from '@tauri-apps/plugin-fs';
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
-import { openPath, openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import * as semver from 'semver';
 
 import { backupConfigBeforeUpdate } from './configService';
@@ -104,26 +101,6 @@ export const MIRRORCHYAN_ERROR_CODES = {
   UNDIVIDED: 1, // 未区分的业务错误
 } as const;
 
-// MirrorChyan API 响应类型
-interface MirrorChyanApiResponse {
-  code: number;
-  msg: string;
-  data?: {
-    version_name: string;
-    version_number?: number;
-    url?: string;
-    sha256?: string;
-    release_note?: string;
-    custom_data?: string;
-    update_type?: 'incremental' | 'full';
-    channel?: string;
-    filesize?: number;
-    cdk_expired_time?: number;
-    os?: string;
-    arch?: string;
-  };
-}
-
 // GitHub Release API 响应类型
 interface GitHubRelease {
   tag_name: string;
@@ -188,33 +165,6 @@ async function getArch(): Promise<string> {
   return cachedArchPromise;
 }
 
-/**
- * 从 URL 中提取文件名
- * 支持格式：
- * - 普通 URL: https://example.com/path/to/file.exe
- * - 带查询参数的 URL: https://example.com/path/to/file.dmg?token=xxx
- */
-function extractFilenameFromUrl(url: string): string | undefined {
-  try {
-    const urlObj = new URL(url);
-    const pathname = urlObj.pathname;
-    const segments = pathname.split('/').filter(Boolean);
-    if (segments.length === 0) return undefined;
-
-    const lastSegment = segments[segments.length - 1];
-    // 解码 URL 编码的文件名
-    const filename = decodeURIComponent(lastSegment);
-
-    // 确保文件名有扩展名
-    if (filename && filename.includes('.')) {
-      return filename;
-    }
-    return undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 // 获取 OS 的常见别名（用于匹配文件名）
 function getOSAliases(): string[] {
   const os = getOS();
@@ -231,26 +181,6 @@ function getArchAliases(arch: string): string[] {
   return [arch];
 }
 
-// 构建 User-Agent 字符串
-async function buildUserAgent(): Promise<string> {
-  const version = typeof __MXU_VERSION__ !== 'undefined' ? __MXU_VERSION__ : 'unknown';
-  const os = getOS();
-  const arch = await getArch();
-
-  // 构建平台信息字符串
-  let platformInfo = '';
-  if (os === 'windows') {
-    platformInfo = 'Windows NT 10.0; Win64; x64';
-  } else if (os === 'darwin') {
-    platformInfo = 'Macintosh; Intel Mac OS X';
-  } else if (os === 'linux') {
-    platformInfo = 'X11; Linux x86_64';
-  }
-
-  // 格式: MXU/版本号 (平台信息) Tauri/2.0
-  return `MXU/${version} (${platformInfo}; ${arch}) Tauri/2.0`;
-}
-
 export interface CheckUpdateOptions {
   resourceId: string; // mirrorchyan_rid
   currentVersion: string; // 当前版本
@@ -263,131 +193,54 @@ export interface CheckUpdateOptions {
  * @returns UpdateInfo 或 null（检查失败时或正在下载时）
  */
 export async function checkUpdate(options: CheckUpdateOptions): Promise<UpdateInfo | null> {
-  // 正在下载时不允许检查更新
-  if (isDownloading) {
-    log.info('正在下载更新，跳过检查更新');
-    return null;
-  }
-
-  const { resourceId, currentVersion, channel = 'stable', userAgent = 'MaaPetit' } = options;
-
-  if (!resourceId) {
-    log.warn('未配置 mirrorchyan_rid，跳过更新检查');
-    return null;
-  }
-
-  log.info(`检查更新: ${resourceId}, 当前版本: ${currentVersion}, 频道: ${channel}`);
-
-  let data: MirrorChyanApiResponse | null = null;
-
-  // 请求由 Rust 侧发起：CDK 从操作系统凭据库读取，不经过前端，
-  // 也避免请求 URL 中的 CDK 出现在 WebView 网络日志 / 错误信息里。
-  try {
-    data = await invoke<MirrorChyanApiResponse>('check_mirrorchyan_update', {
-      resourceId,
-      currentVersion,
-      channel,
-      userAgent,
-    });
-    if (data.code !== 0) {
-      log.warn(`更新检查返回错误: code=${data.code}, msg=${data.msg}`);
-    }
-  } catch (error) {
-    log.error('Mirror酱连接失败或超时:', error);
-    return null;
-  }
-
-  // 所有站点都失败或返回错误
-  if (!data || data.code !== 0) {
-    if (data && data.code !== 0) {
-      log.warn(`更新检查返回错误: code=${data.code}, msg=${data.msg}`);
-      // code 非 0 但仍可能有版本信息，根据版本比较判断是否有更新
-      if (data.data?.version_name) {
-        const hasUpdate = compareVersions(data.data.version_name, currentVersion) > 0;
-        const normalizedCurrent = `v${currentVersion.replace(/^v/i, '')}`;
-        log.info(
-          `更新检查完成（带错误码）: 远端版本=${data.data.version_name}, 当前版本=${normalizedCurrent}, 有更新=${hasUpdate}`,
-        );
-        return {
-          hasUpdate,
-          versionName: hasUpdate ? data.data.version_name : normalizedCurrent,
-          releaseNote: stripReleaseDownloadSection(data.data.release_note),
-          channel: data.data.channel,
-          fileSize: data.data.filesize,
-          updateType: data.data.update_type,
-          // 注意：code != 0 时没有下载链接
-          errorCode: data.code,
-          errorMessage: data.msg,
-        };
-      }
-      // 没有版本信息但有错误码，仍然返回错误信息
-      return {
-        hasUpdate: false,
-        versionName: '',
-        releaseNote: '',
-        errorCode: data.code,
-        errorMessage: data.msg,
-      };
-    } else {
-      log.error('检查更新失败');
-    }
-    return null;
-  }
-
-  if (!data.data) {
-    log.warn('更新检查响应缺少 data 字段');
-    return null;
-  }
-
-  const {
-    version_name,
-    url: downloadUrl,
-    release_note,
-    update_type,
-    channel: respChannel,
-    filesize,
-    sha256,
-  } = data.data;
-  const checksum = sha256?.replace(/^sha256:/i, '').toLowerCase();
-  const usableUrl = !sha256 || (checksum && /^[a-f0-9]{64}$/.test(checksum)) ? downloadUrl : undefined;
-  if (downloadUrl && !usableUrl) log.warn('Mirror酱下载校验值无效，改用免费线路');
-
-  // 比较版本号判断是否有更新；若 Mirror酱远端版本滞后于本地版本，不覆盖当前版本号显示
-  const hasUpdate = compareVersions(version_name, currentVersion) > 0;
-  const normalizedCurrent = `v${currentVersion.replace(/^v/i, '')}`;
-
-  log.info(
-    `更新检查完成: Mirror酱版本=${version_name}, 当前版本=${normalizedCurrent}, 有更新=${hasUpdate}`,
-  );
-
-  // 从下载 URL 中提取文件名
-  const filename = downloadUrl ? extractFilenameFromUrl(downloadUrl) : undefined;
-
-  return {
-    hasUpdate,
-    versionName: hasUpdate ? version_name : normalizedCurrent,
-    releaseNote: stripReleaseDownloadSection(release_note),
-    downloadUrl: usableUrl,
-    sha256: usableUrl ? checksum : undefined,
-    updateType: update_type,
-    channel: respChannel,
-    fileSize: filesize,
-    filename,
-    downloadSource: usableUrl ? 'mirrorchyan' : undefined,
-  };
+  return checkAndPrepareDownload(options);
 }
 
-/**
- * 判断是否为非正式版本（不进行自动更新）
- * 非正式版本定义：
- * - 版本号为 "DEBUG_VERSION"
- * - 版本号包含预发布标签，且不是 beta 或 rc（如 v2.0.2-ci.123、v1.0.0-alpha.1）
- */
+export const FORK_GITHUB = 'https://github.com/wangyupwp/MaaPetit';
+
+export function splitForkVersion(raw: string) {
+  const text = raw.replace(/^v/i, '');
+  const match = /^(.*)-r(0|[1-9]\d{0,9})$/.exec(text);
+  return { upstream: match?.[1] ?? text, revision: Number(match?.[2] ?? 0) };
+}
+
+// Numeric sort fields keep alpha builds below the corresponding public beta.
+function releaseKey(base: string) {
+  return base.replace(/-beta\.?(\d+)(?:-a(\d+))?$/, (_, beta, alpha) =>
+    `-beta.${beta}.${alpha === undefined ? '1' : '0.' + alpha}`);
+}
+
+export function isForkRelease(tag: string): boolean {
+  const { upstream, revision } = splitForkVersion(tag);
+  return /^v?\d+\.\d+\.\d+(?:-beta\.?(?:0|[1-9]\d*)(?:-a(?:0|[1-9]\d*))?|-rc\.\d+)?(?:-r(?:0|[1-9]\d{0,9}))?$/.test(tag)
+    && revision <= 0xffffffff && semver.valid(upstream) === upstream;
+}
+
+// Alpha and RC remain comparable as installed versions, never as update targets.
+export function isUpdateTarget(tag: string): boolean {
+  return isForkRelease(tag) && !/-(?:a\d+|rc\.)/.test(tag);
+}
+
+export function trustedPackage(url: string, tag?: string): boolean {
+  const prefix = FORK_GITHUB + '/releases/download/';
+  if (!url.startsWith(prefix)) return false;
+  const [version, file, ...extra] = url.slice(prefix.length).split('/');
+  return !extra.length && version.startsWith('v') && isUpdateTarget(version)
+    && (!tag || version === tag) && !!file && file.startsWith('MaaPetit-' + version + '-')
+    && /^[-a-zA-Z0-9_.]+(?:\.zip|\.tar\.gz)$/.test(file);
+}
+
+function forkAssets(release: GitHubRelease) {
+  return release.assets.filter(a => trustedPackage(a.browser_download_url, release.tag_name)
+    && a.browser_download_url.endsWith('/' + a.name));
+}
+
 export function isDebugVersion(version: string | undefined): boolean {
   if (!version) return false;
   if (version === 'DEBUG_VERSION') return true;
 
-  const normalized = version.replace(/^v/i, '');
+  if (isForkRelease(version)) return false;
+  const normalized = splitForkVersion(version).upstream;
 
   // 优先尝试完整解析（保留预发布标签如 -ci.123、-beta.1）
   const parsed = semver.parse(normalized);
@@ -423,6 +276,11 @@ export function compareVersions(v1: string, v2: string): number {
   if (valid1 && valid2) {
     // 两个都是有效的 semver 版本，直接比较
     // semver 规范：1.6.0 > 1.6.0-beta.1（正式版大于预发布版）
+    const a = splitForkVersion(valid1);
+    const b = splitForkVersion(valid2);
+    if (isForkRelease(valid1) && isForkRelease(valid2)) {
+      return semver.compare(releaseKey(a.upstream), releaseKey(b.upstream)) || Math.sign(a.revision - b.revision);
+    }
     return semver.compare(valid1, valid2);
   }
 
@@ -457,24 +315,7 @@ export function openMirrorChyanWebsite(source?: string) {
  * 支持格式: https://github.com/owner/repo 或 https://github.com/owner/repo.git
  */
 function parseGitHubUrl(url: string): { owner: string; repo: string } | null {
-  const match = url.match(/github\.com\/([^/]+)\/([^/.]+)/);
-  if (match) {
-    return { owner: match[1], repo: match[2] };
-  }
-  return null;
-}
-
-/**
- * 根据版本号获取 GitHub Release
- * 在 releases 列表中查找 tag_name 匹配的 release（支持带/不带 v 前缀）
- */
-function configuredCustomMirrors(explicit?: string[]): string[] | undefined {
-  const list = explicit ?? useAppStore.getState().mirrorChyanSettings?.customMirrors;
-  return list && list.length > 0 ? list : undefined;
-}
-
-function configuredCustomMirrorsOnly(): boolean {
-  return !!useAppStore.getState().mirrorChyanSettings?.customMirrorsOnly;
+  return url === FORK_GITHUB ? { owner: 'wangyupwp', repo: 'MaaPetit' } : null;
 }
 
 async function getGitHubReleaseByVersion(
@@ -482,7 +323,6 @@ async function getGitHubReleaseByVersion(
   repo: string,
   targetVersion: string,
   proxyUrl?: string,
-  customMirrors?: string[],
 ): Promise<GitHubRelease | null> {
   try {
     return await invoke<GitHubRelease | null>('get_github_release_by_version', {
@@ -490,118 +330,13 @@ async function getGitHubReleaseByVersion(
       repo,
       targetVersion,
       proxyUrl: proxyUrl,
-      customMirrors: configuredCustomMirrors(customMirrors),
-      customMirrorsOnly: configuredCustomMirrorsOnly(),
+      customMirrors: undefined,
+      customMirrorsOnly: false,
     });
   } catch (error) {
     log.error('获取 GitHub Release 失败:', error);
     return null;
   }
-}
-
-/**
- * 获取直接下载链接的文件扩展名列表
- * macOS 优先通过 DMG 整体替换应用，其他平台沿用压缩包或安装器。
- */
-function getDownloadExtensions(): string[] {
-  const os = getOS();
-  if (os === 'windows') {
-    return ['.zip', '.exe'];
-  } else if (os === 'linux') {
-    return ['.zip', '.tar.gz'];
-  } else if (os === 'darwin') {
-    return ['.dmg', '.zip'];
-  } else {
-    return ['.zip'];
-  }
-}
-
-/**
- * 获取 OS 名称用于直接下载链接（与 release 文件名匹配的格式）
- */
-function getOSForDownload(): string {
-  const os = getOS();
-  if (os === 'windows') return 'win';
-  if (os === 'darwin') return 'macos';
-  return os; // linux
-}
-
-/**
- * 获取架构名称用于直接下载链接（与 release 文件名匹配的格式）
- */
-function getArchForDownload(arch: string): string {
-  if (arch === 'amd64') return 'x86_64';
-  if (arch === 'arm64') return 'aarch64';
-  return arch;
-}
-
-/**
- * 构建直接下载链接候选（优先匹配 MaaPetit-v{version}-{os}-{arch}.{ext}，兼容旧格式）
- */
-function buildDirectDownloadCandidates(
-  owner: string,
-  repo: string,
-  projectName: string,
-  version: string,
-  extension: string,
-  arch: string,
-): { url: string; filename: string }[] {
-  const os = getOSForDownload();
-  const downloadArch = getArchForDownload(arch);
-  const versionTag = version.startsWith('v') ? version : `v${version}`;
-  const filenames = [
-    `${projectName}-${versionTag}-${os}-${downloadArch}${extension}`,
-    `${projectName}-${os}-${downloadArch}-${versionTag}${extension}`,
-  ];
-  return filenames.map((filename) => ({
-    filename,
-    url: `https://github.com/${owner}/${repo}/releases/download/${versionTag}/${filename}`,
-  }));
-}
-
-/**
- * 尝试直接下载链接（HEAD 请求检查是否存在）
- * 依次尝试多种文件扩展名，返回第一个存在的链接
- */
-async function tryDirectDownloadUrls(
-  owner: string,
-  repo: string,
-  projectName: string,
-  version: string,
-): Promise<{ url: string; filename: string } | null> {
-  const extensions = getDownloadExtensions();
-  const arch = await getArch();
-
-  for (const ext of extensions) {
-    for (const { url, filename } of buildDirectDownloadCandidates(
-      owner,
-      repo,
-      projectName,
-      version,
-      ext,
-      arch,
-    )) {
-      try {
-        log.info(`尝试直接下载链接: ${url}`);
-        const response = await tauriFetch(url, {
-          method: 'HEAD',
-          headers: {
-            'User-Agent': await buildUserAgent(),
-          },
-        });
-
-        if (response.ok) {
-          log.info(`直接下载链接可用: ${filename}`);
-          return { url, filename };
-        }
-        log.info(`直接下载链接不存在 (${response.status}): ${filename}`);
-      } catch (error) {
-        log.warn(`检查直接下载链接失败: ${filename}`, error);
-      }
-    }
-  }
-
-  return null;
 }
 
 /**
@@ -661,8 +396,8 @@ export async function matchGitHubAsset(assets: GitHubAsset[]): Promise<GitHubAss
 
 export interface GetGitHubDownloadUrlOptions {
   githubUrl: string;
-  targetVersion: string; // Mirror酱返回的目标版本号
-  projectName?: string; // 项目名称，用于拼接直接下载链接（来自 interface.name）
+  targetVersion: string; // 分支目标版本号
+  projectName?: string; // 兼容旧调用参数
   proxyUrl?: string; // 代理 URL，用于 GitHub API 请求
 }
 
@@ -675,7 +410,8 @@ export interface GetGitHubDownloadUrlOptions {
 export async function getGitHubDownloadUrl(
   options: GetGitHubDownloadUrlOptions,
 ): Promise<{ url: string; size: number; filename: string } | null> {
-  const { githubUrl, targetVersion, projectName, proxyUrl } = options;
+  const { githubUrl, targetVersion, proxyUrl } = options;
+  if (!isUpdateTarget(targetVersion)) return null;
   const parsed = parseGitHubUrl(githubUrl);
   if (!parsed) {
     log.warn('无法解析 GitHub URL:', githubUrl);
@@ -684,42 +420,12 @@ export async function getGitHubDownloadUrl(
 
   const { owner, repo } = parsed;
 
-  // 根据 Mirror酱返回的版本号查找对应的 release（PAT 由 Rust 从系统凭据库读取）
+  // 增量回退仅查询同一分支、同一目标版本。
   const release = await getGitHubReleaseByVersion(owner, repo, targetVersion, proxyUrl);
 
-  if (release) {
-    // API 请求成功，使用 assets 匹配
-    const asset = await matchGitHubAsset(release.assets);
-    if (asset) {
-      log.info(`匹配到 GitHub 下载文件: ${asset.name}`);
-      return {
-        url: asset.browser_download_url,
-        size: asset.size,
-        filename: asset.name,
-      };
-    }
-    log.warn('未找到匹配当前系统的下载文件');
-  } else {
-    log.warn('GitHub API 请求失败，尝试直接拼接下载链接');
-  }
-
-  // API 失败或未匹配到 asset，尝试直接拼接下载链接
-  if (projectName) {
-    const directResult = await tryDirectDownloadUrls(owner, repo, projectName, targetVersion);
-    if (directResult) {
-      log.info(`使用直接下载链接: ${directResult.filename}`);
-      return {
-        url: directResult.url,
-        size: 0, // 直接链接无法获取文件大小
-        filename: directResult.filename,
-      };
-    }
-    log.warn('直接下载链接也不可用');
-  } else {
-    log.warn('未提供项目名称，无法尝试直接下载链接');
-  }
-
-  return null;
+  if (!release || release.draft || release.tag_name !== 'v' + targetVersion.replace(/^v/, '')) return null;
+  const asset = await matchGitHubAsset(forkAssets(release));
+  return asset ? { url: asset.browser_download_url, size: asset.size, filename: asset.name } : null;
 }
 
 interface DownloadUpdateOptions {
@@ -785,6 +491,7 @@ export async function downloadUpdate(
 
   const { url, savePath, totalSize, sha256, onProgress, proxySettings } = options;
 
+  if (!trustedPackage(url)) throw new Error('Untrusted update URL');
   log.info(`开始下载更新: ${new URL(url).host}`);
   log.info(`保存路径: ${savePath}`);
 
@@ -837,8 +544,8 @@ export async function downloadUpdate(
       totalSize,
       sha256,
       proxyUrl: proxySettings?.url,
-      customMirrors: configuredCustomMirrors(),
-      customMirrorsOnly: configuredCustomMirrorsOnly(),
+      customMirrors: undefined,
+      customMirrorsOnly: false,
     });
     if (generation !== downloadGeneration) return { success: false };
     currentSessionId = result.session_id;
@@ -882,66 +589,39 @@ export async function downloadUpdate(
 export interface CheckAndDownloadOptions extends CheckUpdateOptions {
   githubUrl?: string;
   proxyUrl?: string; // 代理 URL，用于 GitHub API 请求
-  projectName?: string; // 项目名称，用于 GitHub API 失败时拼接直接下载链接
+  projectName?: string; // 兼容旧调用参数
 }
 
 /**
- * 未接入 Mirror酱时，直接选择 GitHub 中最新的可安装版本。
+ * 只选择当前分支已发布的可安装版本。
  */
 async function checkGitHubUpdate(
   options: CheckAndDownloadOptions,
-  targetVersion?: string,
-  fallbackVersion?: string,
-  fallbackReleaseNote?: string,
 ): Promise<UpdateInfo | null> {
-  const { githubUrl, currentVersion, proxyUrl } = options;
-  const repository = githubUrl ? parseGitHubUrl(githubUrl) : null;
-  if (!repository) return null;
+  const { currentVersion, proxyUrl } = options;
+  const repository = { owner: 'wangyupwp', repo: 'MaaPetit' };
 
-  let releases: GitHubRelease[] = [];
-  try {
-    releases = await invoke<GitHubRelease[]>('get_github_releases', {
-      ...repository,
-      proxyUrl,
-      customMirrors: configuredCustomMirrors(),
-      customMirrorsOnly: configuredCustomMirrorsOnly(),
-    });
-  } catch (error) {
-    const versionForFallback = targetVersion || fallbackVersion;
-    if (!versionForFallback) {
-      throw error;
-    }
-    log.warn(`GitHub Release 列表查询失败，尝试按版本 ${versionForFallback} 兜底查询:`, error);
-    const fallbackRelease = await getGitHubReleaseByVersion(
-      repository.owner,
-      repository.repo,
-      versionForFallback,
-      proxyUrl,
-    );
-    if (!fallbackRelease) {
-      throw error;
-    }
-    releases = [fallbackRelease];
-  }
-  if (releases.length === 0 && !targetVersion && !fallbackVersion) {
+  const releases = await invoke<GitHubRelease[]>('get_github_releases', {
+    ...repository, proxyUrl, customMirrorsOnly: false,
+  });
+  if (!releases.some(release => !release.draft && isUpdateTarget(release.tag_name))) {
     return { hasUpdate: false, versionName: `v${currentVersion.replace(/^v/i, '')}`, releaseNote: '' };
   }
   const candidates = releases
     .filter(
-      (release) => !release.draft && semver.valid(release.tag_name.replace(/^v/i, ''))
-        && !isDebugVersion(release.tag_name)
-        && (!targetVersion || compareVersions(release.tag_name, targetVersion) === 0),
+      (release) => !release.draft && isUpdateTarget(release.tag_name)
+        && !isDebugVersion(release.tag_name),
     )
     .sort((a, b) => compareVersions(b.tag_name, a.tag_name));
 
   for (const release of candidates) {
-    const asset = await matchGitHubAsset(release.assets);
+    const asset = await matchGitHubAsset(forkAssets(release));
     if (!asset) continue;
     const hasUpdate = compareVersions(release.tag_name, currentVersion) > 0;
     const version = release.tag_name.replace(/^v/i, '');
     const baseVersion = currentVersion.replace(/^v/i, '');
     const patch = hasUpdate && asset.name === `MaaPetit-v${version}-win-x86_64.zip`
-      ? release.assets.find((item) => item.name === `MaaPetit-v${version}-from-v${baseVersion}.patch.zip`
+      ? forkAssets(release).find((item) => item.name === `MaaPetit-v${version}-from-v${baseVersion}.patch.zip`
         && (asset.size === 0 || (item.size > 0 && item.size < asset.size)))
       : undefined;
     const selected = patch || asset;
@@ -951,7 +631,7 @@ async function checkGitHubUpdate(
     return {
       hasUpdate,
       versionName: hasUpdate ? release.tag_name : normalizedCurrent,
-      releaseNote: stripReleaseDownloadSection(release.body) || stripReleaseDownloadSection(fallbackReleaseNote),
+      releaseNote: stripReleaseDownloadSection(release.body),
       downloadUrl: hasUpdate ? selected.browser_download_url : undefined,
       filename: selected.name,
       fileSize: selected.size || undefined,
@@ -1001,76 +681,27 @@ export async function checkAndPrepareDownload(
     return null;
   }
 
-  if (!options.resourceId) {
-    try {
-      return await checkGitHubUpdate(options);
-    } catch (error) {
-      const githubError = parseGitHubError(error);
-      log.warn('GitHub 更新检查失败:', error);
-      if (isActionableGitHubError(githubError)) {
-        return {
-          hasUpdate: false,
-          versionName: `v${options.currentVersion.replace(/^v/i, '')}`,
-          releaseNote: '',
-          githubError,
-        };
+  try {
+    const result = await checkGitHubUpdate(options);
+    if (result && !result.githubError) {
+      try {
+        const upstream = await invoke<GitHubRelease[]>('get_github_releases', {
+          owner: 'architect9331', repo: 'MaaPetit', customMirrorsOnly: false,
+        });
+        const base = splitForkVersion(options.currentVersion).upstream;
+        result.upstreamVersion = upstream.filter(r => !r.draft)
+          .map(r => r.tag_name).filter(tag => isUpdateTarget(tag) && !/-r\d+$/.test(tag)
+            && compareVersions(tag, base) > 0).sort((a, b) => compareVersions(b, a))[0];
+      } catch {
+        log.info('Upstream release notice unavailable');
       }
-      return null;
     }
+    return result;
+  } catch (error) {
+    const githubError = parseGitHubError(error);
+    if (!isActionableGitHubError(githubError)) return null;
+    return { hasUpdate: false, versionName: options.currentVersion, releaseNote: '', githubError };
   }
-
-  const updateInfo = await checkUpdate(options);
-  if (updateInfo?.hasUpdate && updateInfo.downloadUrl) {
-    log.info('使用 Mirror酱 下载链接');
-    return updateInfo;
-  }
-  let githubError: GitHubFetchError | undefined;
-  if (options.githubUrl) {
-    try {
-      // Use the same selector as GitHub-only installs, including project patches.
-      // Even when MirrorChyan reports up-to-date, fall back to GitHub so a lagging
-      // MirrorChyan index never hides a newly published GitHub release.
-      const targetVersion = updateInfo?.hasUpdate && !updateInfo.errorCode
-        ? updateInfo.versionName
-        : undefined;
-      const fallbackVersion = updateInfo?.hasUpdate && updateInfo.versionName
-        ? updateInfo.versionName
-        : undefined;
-      const github = await checkGitHubUpdate(
-        options,
-        targetVersion,
-        fallbackVersion,
-        updateInfo?.releaseNote,
-      );
-      if (github && (github.hasUpdate || !updateInfo || updateInfo.errorCode)) {
-        const cdkError = updateInfo?.errorCode && updateInfo.errorCode >= 7001 && updateInfo.errorCode <= 7005;
-        return {
-          ...github,
-          errorCode: cdkError ? updateInfo.errorCode : undefined,
-          errorMessage: cdkError ? updateInfo.errorMessage : undefined,
-        };
-      }
-    } catch (error) {
-      githubError = parseGitHubError(error);
-      log.warn('免费更新线路暂不可用:', error);
-    }
-  }
-  if (githubError) {
-    if (updateInfo) {
-      return { ...updateInfo, githubError };
-    }
-    // Mirror酱没有返回可用结果时，仅把限流/Token 无效等可操作原因交给 UI；
-    // 普通网络失败保持返回 null，让界面继续显示常规「检查更新失败」。
-    if (isActionableGitHubError(githubError)) {
-      return {
-        hasUpdate: false,
-        versionName: `v${options.currentVersion.replace(/^v/i, '')}`,
-        releaseNote: '',
-        githubError,
-      };
-    }
-  }
-  return updateInfo;
 }
 
 /**
@@ -1160,25 +791,8 @@ async function installUpdatePackage(options: InstallUpdateOptions): Promise<Inst
 
   await backupConfigBeforeUpdate(targetDir, projectName);
 
-  // 对于 exe/dmg 文件，直接打开而不是解压
-  if (isExecutableInstaller(zipPath)) {
-    log.info(`检测到可执行安装程序，直接打开: ${zipPath}`);
-    onProgress?.('opening', zipPath);
-
-    try {
-      // 在 Unix 系统上为可执行安装包设置执行权限（.dmg 磁盘镜像无需 chmod +x，Windows 上无操作）
-      if (!zipPath.toLowerCase().endsWith('.dmg')) {
-        await invoke('set_executable', { filePath: zipPath });
-      }
-
-      await openPath(zipPath);
-      log.info('已打开安装程序');
-      onProgress?.('done');
-      return { success: true, installedPath: zipPath };
-    } catch (error) {
-      log.error('打开安装程序失败:', error);
-      throw error;
-    }
+  if (!isUpdateTarget(newVersion) || !/\.(zip|tar\.gz)$/i.test(zipPath)) {
+    throw new Error('Expected a signed fork archive');
   }
 
   // 生成临时解压目录
@@ -1233,6 +847,7 @@ async function installUpdatePackage(options: InstallUpdateOptions): Promise<Inst
       onProgress?.('applying', 'full');
 
       await invoke('apply_full_update', {
+        newVersion,
         extractDir,
         targetDir,
       });
@@ -1285,6 +900,10 @@ async function installUpdatePackage(options: InstallUpdateOptions): Promise<Inst
       if (!full) throw error;
       log.warn('增量更新未完成，切换完整包:', error);
       onProgress?.('downloadingFull');
+      if (!trustedPackage(full.url, 'v' + newVersion.replace(/^v/, ''))
+        || !full.url.endsWith('/' + full.filename) || full.filename.includes('/')) {
+        throw new Error('Untrusted update URL');
+      }
       const fullPath = await getUpdateSavePath(full.filename);
       const result = await downloadUpdate({
         url: full.url, savePath: fullPath, totalSize: full.size,
@@ -1595,7 +1214,7 @@ export async function getPendingUpdateInfo(
       clearPendingUpdateInfo();
       return null;
     }
-    if (typeof info?.versionName !== 'string' || !info.versionName.trim()
+    if (typeof info?.versionName !== 'string' || !isUpdateTarget(info.versionName)
       || typeof info.downloadSavePath !== 'string' || !info.downloadSavePath.trim()) {
       clearPendingUpdateInfo();
       return null;

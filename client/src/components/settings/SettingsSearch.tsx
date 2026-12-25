@@ -96,7 +96,7 @@ function settingsKeys(desktop: boolean, windows: boolean, inSeason: boolean): Re
     ],
     feedback: ['docs.faq', 'feedback.problem', 'feedback.steps', 'feedback.expected', 'feedback.preview', 'feedback.includeLogs'],
     about: ['docs.center', 'changelog.viewButton', 'welcome.viewAgain', 'about.supportProject',
-      'about.freeNoticeTitle', 'about.contact', 'about.license'],
+      'about.freeNoticeTitle', 'about.license'],
   };
 }
 

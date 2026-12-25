@@ -7,6 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(test)]
 use super::project_patch::checked_join;
 use super::types::ChangesJson;
 
@@ -670,23 +671,15 @@ pub(crate) fn ensure_mutable_installation(target: &Path) -> Result<(), String> {
 /// 应用增量更新：将 deleted 中的文件移动到隔离的 old 批次目录，然后复制新文件
 /// 即使移动旧文件失败，也会继续复制新文件，确保程序可用
 pub fn apply_incremental_update(
-    extract_dir: String,
-    target_dir: String,
-    deleted_files: Vec<String>,
-    deleted_dirs: Option<Vec<String>>,
+    _extract_dir: String,
+    _target_dir: String,
+    _deleted_files: Vec<String>,
+    _deleted_dirs: Option<Vec<String>>,
 ) -> Result<(), String> {
-    let old_root = maapetit_storage::get_exe_directory()?
-        .join("cache")
-        .join("old");
-    apply_incremental_update_with_old_dir(
-        Path::new(&extract_dir),
-        Path::new(&target_dir),
-        &old_root,
-        deleted_files,
-        deleted_dirs,
-    )
+    Err("Unsigned legacy patches are disabled".into())
 }
 
+#[cfg(test)]
 fn apply_incremental_update_with_old_dir(
     extract_path: &Path,
     target_path: &Path,
@@ -784,7 +777,8 @@ fn apply_incremental_update_with_old_dir(
 
 /// 应用全量更新：将与新包根目录同名的文件夹/文件移动到隔离的 old 批次目录，然后复制新文件
 /// 即使移动旧文件失败，也会继续复制新文件，确保程序可用
-pub fn apply_full_update(extract_dir: String, target_dir: String) -> Result<(), String> {
+pub fn apply_full_update(extract_dir: String, target_dir: String, new_version: String) -> Result<(), String> {
+    super::project_patch::verify_full(Path::new(&extract_dir), Path::new(&target_dir), &new_version)?;
     let old_root = maapetit_storage::get_exe_directory()?
         .join("cache")
         .join("old");
@@ -1135,6 +1129,7 @@ pub fn fallback_update(
     target_dir: String,
     new_version: String,
 ) -> Result<String, String> {
+    super::project_patch::verify_full(Path::new(&extract_dir), Path::new(&target_dir), &new_version)?;
     info!(
         "fallback_update called: extract_dir={}, target_dir={}, new_version={}",
         extract_dir, target_dir, new_version

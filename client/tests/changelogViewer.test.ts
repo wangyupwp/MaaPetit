@@ -12,6 +12,7 @@ import {
   loadLocalChangelog,
   normalizeChangelogVersion,
   parseChangelogEntries,
+  compareVersions, trustedPackage,
 } from '../src/services/updateService';
 import { resolveChangelogSelection } from '../src/components/ChangelogModal';
 
@@ -133,6 +134,19 @@ describe('resolveChangelogSelection (#253)', () => {
   });
 });
 
+it('keeps official and fork entries separate even when they share a version', () => {
+  const official = parseChangelogEntries(readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8'));
+  const fork = parseChangelogEntries(readFileSync(new URL('../src/fork-changelog.md', import.meta.url), 'utf8'));
+  const version = '0.3.0-beta.5';
+  const upstream = resolveChangelogSelection(official, version, 'current', '').displayEntry;
+  const branch = resolveChangelogSelection(fork, version + "-r0", 'current', '').displayEntry;
+  expect(upstream?.version).toBe(version);
+  expect(branch?.version).toBe(version + '-r0');
+  expect(branch?.body).toContain('FRPC');
+  expect(branch?.body).not.toBe(upstream?.body);
+  expect(resolveChangelogSelection(fork, version + "-r0", 'history', 'missing').displayEntry).toBe(branch);
+});
+
 describe('loadLocalChangelog transport (#253)', () => {
   it('uses Tauri read_local_file IPC when running inside desktop runtime', async () => {
     vi.stubGlobal('window', { __TAURI__: {}, location: { protocol: 'tauri:', hostname: 'localhost', host: 'localhost' } });
@@ -172,4 +186,19 @@ describe('persistent entry points wiring (#253)', () => {
     expect(aboutSection).toContain('data-testid="open-changelog-from-about"');
     expect(aboutSection).toContain('<ChangelogModal');
   });
+});
+
+it('compares upstream before numeric revisions and restricts download origins', () => {
+  expect(compareVersions('0.3.0-beta1-a10', '0.3.0-beta1-a9')).toBeGreaterThan(0);
+  expect(compareVersions('0.3.0-beta1', '0.3.0-beta1-a10')).toBeGreaterThan(0);
+  expect(compareVersions('0.3.0-beta10-a1', '0.3.0-beta9')).toBeGreaterThan(0);
+  expect(compareVersions('0.3.0-beta1', '0.3.0-beta.1')).toBe(0);
+  expect(compareVersions('0.3.0', '0.3.0-beta10')).toBeGreaterThan(0);
+  expect(compareVersions('1.0.0-r0', 'v1.0.0')).toBe(0);
+  expect(compareVersions('1.0.0-beta.5-r10', '1.0.0-beta.5-r9')).toBeGreaterThan(0);
+  expect(compareVersions('1.0.0-r0', '1.0.0-rc.1-r99')).toBeGreaterThan(0);
+  const url = 'https://github.com/wangyupwp/MaaPetit/releases/download/v1.0.0-r1/MaaPetit-v1.0.0-r1-win-x86_64.zip';
+  expect(trustedPackage(url)).toBe(true);
+  expect(trustedPackage(url.replace('wangyupwp', 'architect9331'))).toBe(false);
+  expect(trustedPackage(url + '.exe')).toBe(false);
 });

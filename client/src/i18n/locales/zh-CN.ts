@@ -559,6 +559,9 @@ export default {
       "gotIt": "知道了"
   },
   changelog: {
+    upstreamNotice: '官方已发布 {{version}}，等待当前分支同步。',
+    upstream: '官方版',
+    fork: '当前分支',
       "viewButton": "查看更新日志",
       "title": "更新日志",
       "currentTab": "当前版本",
@@ -1761,6 +1764,7 @@ export default {
     contact: '联系方式',
     github: 'GitHub 仓库',
     forkLicenseScope: '本构建整体沿用 AGPL-3.0-only。仅浏览器会话交接模块及其测试可另选 MITNC-1.0。第三方组件保留各自许可。',
+    upstreamRepo: '官方仓库：',
     unofficialBuildNotice: '这是由 wangyupwp 维护的非官方构建。',
     supportProject: '支持项目',
     supportProjectHint: '在 GitHub 上给 {{projectName}} 点个 Star',

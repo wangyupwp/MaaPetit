@@ -559,6 +559,9 @@ export default {
       "gotIt": "確認しました"
   },
   changelog: {
+    upstreamNotice: '公式版 {{version}} が公開されました。このフォークへの反映をお待ちください。',
+    upstream: '公式版',
+    fork: 'このフォーク',
       "viewButton": "更新履歴を見る",
       "title": "更新履歴",
       "currentTab": "現在のバージョン",
@@ -1782,6 +1785,7 @@ export default {
     contact: 'お問い合わせ',
     github: 'GitHub リポジトリ',
     forkLicenseScope: '本ビルド全体には AGPL-3.0-only が適用されます。ブラウザーのセッション引き継ぎモジュールとそのテストに限り、MITNC-1.0 も選択できます。第三者のコンポーネントにはそれぞれのライセンスが適用されます。',
+    upstreamRepo: '公式リポジトリ：',
     unofficialBuildNotice: 'これは wangyupwp が管理する非公式ビルドです。',
     supportProject: 'プロジェクトを応援',
     supportProjectHint: 'GitHub で {{projectName}} に Star を付ける',

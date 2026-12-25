@@ -176,17 +176,17 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
         import os
 
         prev_repo = os.environ.get("GITHUB_REPOSITORY")
-        os.environ["GITHUB_REPOSITORY"] = "architect9331/MaaPetit"
+        os.environ["GITHUB_REPOSITORY"] = "wangyupwp/MaaPetit"
         try:
-            notes = publish_release.release_notes("0.1.11", "v0.1.11", "deadbeef")
+            notes = publish_release.release_notes("0.3.0-beta.5-r1", "v0.3.0-beta.5-r1", "deadbeef")
         finally:
             if prev_repo is None:
                 os.environ.pop("GITHUB_REPOSITORY", None)
             else:
                 os.environ["GITHUB_REPOSITORY"] = prev_repo
-        self.assertIn("MaaPetit-v0.1.11-win-x86_64.zip", notes)
+        self.assertIn("MaaPetit-v0.3.0-beta.5-r1-win-x86_64.zip", notes)
         self.assertIn("| Windows |", notes)
-        self.assertIn("releases/download/v0.1.11/MaaPetit-v0.1.11-win-x86_64.zip", notes)
+        self.assertIn("releases/download/v0.3.0-beta.5-r1/MaaPetit-v0.3.0-beta.5-r1-win-x86_64.zip", notes)
         self.assertIn(".patch.zip", notes)
 
     def test_tauri_startup_avoids_local_appdata_dependencies(self) -> None:
@@ -212,7 +212,7 @@ class TestConfigAndWindowConsistency(unittest.TestCase):
     def test_incremental_baselines_support_prerelease_semver_ordering(self) -> None:
         import incremental
 
-        ordered = ["0.1.16", "0.1.17-beta.1", "0.1.17-beta.2", "0.1.17-beta.10", "0.1.17"]
+        ordered = ["0.1.16", "0.1.17-beta1-a2", "0.1.17-beta1-a10", "0.1.17-beta.1", "0.1.17-beta.2", "0.1.17-beta.10", "0.1.17"]
         keys = [incremental.parse_semver_key(v) for v in ordered]
         self.assertTrue(all(k is not None for k in keys))
         self.assertEqual(keys, sorted(keys))

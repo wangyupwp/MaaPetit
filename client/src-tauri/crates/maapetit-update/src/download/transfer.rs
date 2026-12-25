@@ -117,6 +117,11 @@ pub async fn download_file(
     let session_id = CURRENT_DOWNLOAD_SESSION.fetch_add(1, Ordering::SeqCst) + 1;
     DOWNLOAD_CANCELLED.store(false, Ordering::SeqCst);
     let official_asset = update_mirrors::release_asset(&url);
+    let (custom_mirrors, custom_mirrors_only) = if official_asset.is_some() {
+        (None, Some(false))
+    } else {
+        (custom_mirrors, custom_mirrors_only)
+    };
     let supplied_integrity = expected_sha256
         .map(|hash| {
             if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {

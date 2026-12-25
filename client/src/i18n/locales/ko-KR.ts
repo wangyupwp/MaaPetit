@@ -559,6 +559,9 @@ export default {
       "gotIt": "확인"
   },
   changelog: {
+    upstreamNotice: '공식 {{version}} 출시됨. 현재 포크의 동기화를 기다리고 있습니다.',
+    upstream: '공식 버전',
+    fork: '현재 포크',
       "viewButton": "변경 기록 보기",
       "title": "변경 기록",
       "currentTab": "현재 버전",
@@ -1776,6 +1779,7 @@ export default {
     contact: '연락처',
     github: 'GitHub 저장소',
     forkLicenseScope: '이 빌드 전체에는 AGPL-3.0-only가 적용됩니다. 브라우저 세션 이전 모듈과 해당 테스트에 한해 MITNC-1.0을 선택할 수도 있습니다. 타사 구성 요소는 각 라이선스를 따릅니다.',
+    upstreamRepo: '공식 저장소:',
     unofficialBuildNotice: 'wangyupwp가 관리하는 비공식 빌드입니다.',
     supportProject: '프로젝트 응원하기',
     supportProjectHint: 'GitHub에서 {{projectName}}에 Star 남기기',
