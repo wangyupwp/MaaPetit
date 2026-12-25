@@ -712,6 +712,9 @@ export async function commitAlbumSync(plan: AlbumSyncPlan): Promise<string> {
     dispatchWorkbenchProgressReload(key);
   }
 
+  if (typeof window !== 'undefined' && window.dispatchEvent) {
+    window.dispatchEvent(new Event('maapetit-progress-written'));
+  }
   return formatAlbumSyncMessage(plan);
 }
 

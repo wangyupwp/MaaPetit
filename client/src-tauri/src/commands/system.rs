@@ -83,6 +83,13 @@ pub async fn launch_petit_planet(app: tauri::AppHandle) -> Result<&'static str, 
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+pub async fn sync_handbook(
+    change: maapetit_web::handbook::Change,
+) -> Result<Option<maapetit_web::handbook::Snapshot>, String> {
+    maapetit_web::handbook::sync(change).await
+}
+
 /// The desktop owns at most one serving task.
 type Web = std::sync::Mutex<Option<maapetit_web::ServerHandle>>;
 type Frpc = Arc<std::sync::Mutex<maapetit_web::frpc::Controller>>;

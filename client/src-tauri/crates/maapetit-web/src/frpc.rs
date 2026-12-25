@@ -69,6 +69,7 @@ impl Settings {
             "log":{"to":"console","level":"info","disablePrintColor":true},
             "proxies":[{
                 "name":format!("maapetit-{}",self.remote_port), "type":"tcp",
+                "transport":{"useEncryption":true,"useCompression":true},
                 "localIP":"127.0.0.1","localPort":port,"remotePort":self.remote_port
             }]
         })
@@ -564,6 +565,8 @@ mod tests {
         assert_eq!(cfg["proxies"][0]["localIP"], "127.0.0.1");
         assert_eq!(cfg["proxies"][0]["localPort"], 50505);
         assert_eq!(cfg["transport"]["tls"]["enable"], true);
+        assert_eq!(cfg["proxies"][0]["transport"]["useEncryption"], true);
+        assert_eq!(cfg["proxies"][0]["transport"]["useCompression"], true);
         assert_eq!(cfg["auth"]["token"], "{{ .Envs.MAAPETIT_FRPC_TOKEN }}");
         settings.server = "{{ .Envs.SECRET }}".into();
         assert!(settings.validate().is_err());

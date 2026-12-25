@@ -39,6 +39,7 @@ mod credentials;
 mod diagnostics;
 mod frontend;
 pub mod frpc;
+pub mod handbook;
 pub mod living_icons;
 mod logs;
 mod notifications;
@@ -803,6 +804,7 @@ protected_routes! {
     get "/feedback-nodes" => logs::feedback_nodes,
     post "/logs/:id" => logs::push_log,
     delete "/logs/:id" => logs::clear_instance_logs,
+    post "/handbook/sync" => handbook::endpoint,
     get "/heartbeat" => session::browser_heartbeat,
     get "/system/is-elevated" => handle_is_elevated,
     get "/assets/project" => assets::project_asset,
@@ -918,7 +920,87 @@ fn router_with_proxy(state: WebState, proxy: Option<trusted_proxy::Proxy>) -> Ro
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
         .allow_headers([header::CONTENT_TYPE, header::ACCEPT, header::AUTHORIZATION]);
 
-    app.layer(cors).layer(middleware::from_fn(normalize_host))
+    app.layer(cors)
+        .layer(middleware::from_fn(normalize_host))
+        .layer(middleware::from_fn(browser_policy))
+}
+
+// Cover both embedded and external frontends, including early authentication errors.
+async fn browser_policy(request: Request, next: Next) -> axum::response::Response {
+    let api = request.uri().path().starts_with("/api/");
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    // Keep Origin on the LAN-to-HTTPS pairing form, without sending the LAN URL path.
+    headers.insert(
+        "referrer-policy",
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
+    headers.insert(
+        "permissions-policy",
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+    );
+    let html = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/html"));
+    if api || html {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    if html {
+        // Vite development mode injects inline scripts. Production only loads bundled scripts.
+        let policy = if cfg!(debug_assertions) {
+            "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        } else {
+            "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; script-src 'self'; worker-src 'self' blob:"
+        };
+        headers.append("content-security-policy", HeaderValue::from_static(policy));
+    }
+    response
+}
+
+#[cfg(test)]
+mod browser_policy_tests {
+    use super::*;
+    use axum::{body::Body, response::Html, routing::get};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn protects_documents_and_api_errors_without_disabling_asset_caching() {
+        let app = Router::new()
+            .route("/", get(|| async { Html("app") }))
+            .route("/api/session", get(|| async { StatusCode::UNAUTHORIZED }))
+            .route(
+                "/asset",
+                get(|| async { [(header::CACHE_CONTROL, "max-age=60")] }),
+            )
+            .layer(middleware::from_fn(browser_policy));
+        for path in ["/", "/api/session", "/asset"] {
+            let req = Request::get(path).body(Body::empty()).unwrap();
+            let response = app.clone().oneshot(req).await.unwrap();
+            let h = response.headers();
+            assert_eq!(h["x-frame-options"], "DENY");
+            assert_eq!(h["x-content-type-options"], "nosniff");
+            assert_eq!(
+                h["cache-control"],
+                if path == "/asset" {
+                    "max-age=60"
+                } else {
+                    "no-store"
+                }
+            );
+            if path == "/" {
+                assert!(h["content-security-policy"]
+                    .to_str()
+                    .unwrap()
+                    .contains("frame-ancestors 'none'"));
+            }
+        }
+    }
 }
 
 /// GET /api/system/is-elevated
@@ -1136,6 +1218,4 @@ mod security_hardening_tests {
             false
         ));
     }
-
-
 }

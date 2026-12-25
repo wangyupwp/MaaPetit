@@ -1,5 +1,6 @@
 import { IntegrityBanner } from '@/components/shell/IntegrityNotice';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+import { startHandbookSync } from './services/handbookSync';
 import { ShellProvider } from '@/components/shell/ShellContext';
 import { DesktopAppShell } from '@/components/shell/DesktopAppShell';
 import { DesktopMainWorkspace } from '@/components/shell/DesktopMainWorkspace';
@@ -74,6 +75,7 @@ const LazyVersionWarningModal = lazy(async () => {
 });
 
 function App() {
+  useEffect(startHandbookSync, []);
   const bindings = useAppBindings();
   const {
     theme,

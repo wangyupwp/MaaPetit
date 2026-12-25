@@ -143,3 +143,11 @@
 
 - IPC　`list_routes`、`save_user_route`、`delete_user_route`
 - HTTP　—
+
+## Shared handbook
+
+Desktop IPC `sync_handbook` and authenticated `POST /api/handbook/sync` use the same
+`config/handbook/progress.json` in the host data directory. A client sends a revision
+and per-key edits with before and after values. A missing baseline imports legacy
+collections without replacing host progress. The response is a snapshot or null when
+unchanged. Cooking collections retain their existing per-game-account host records.

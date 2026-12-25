@@ -82,6 +82,7 @@ export function useSaveWorkbenchProgress<T>(
     try {
       localStorage.setItem(key, serialize(progress));
       saved.current = progress;
+      window.dispatchEvent(new Event('maapetit-progress-written'));
       setFailed(false);
     } catch {
       setFailed(true);
