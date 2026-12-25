@@ -467,13 +467,15 @@ mod tests {
         let reserve = || std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let control = reserve();
         let remote = reserve();
-        let mut settings = Settings::default();
-        settings.enabled = true;
-        settings.reconnect = true;
-        settings.domain = "web.example.org".into();
-        settings.server = "127.0.0.1".into();
-        settings.server_port = control.local_addr().unwrap().port();
-        settings.remote_port = remote.local_addr().unwrap().port();
+        let settings = Settings {
+            enabled: true,
+            reconnect: true,
+            domain: "web.example.org".into(),
+            server: "127.0.0.1".into(),
+            server_port: control.local_addr().unwrap().port(),
+            remote_port: remote.local_addr().unwrap().port(),
+            ..Settings::default()
+        };
         let url = format!("http://127.0.0.1:{}/", settings.remote_port);
         let config = root.path().join("frps.json");
         let token = format!("test-{}", rand::random::<u64>());
