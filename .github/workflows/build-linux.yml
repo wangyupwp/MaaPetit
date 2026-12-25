@@ -60,7 +60,7 @@ jobs:
             pkg-config \
             libgl1
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
@@ -71,7 +71,7 @@ jobs:
           uv python install --managed-python "$py_ver"
           uv python find --managed-python "$py_ver"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
         with:
           package_json_file: client/package.json
 
@@ -168,7 +168,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
-      actions: write
+      actions: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -184,12 +184,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: python3 scripts/publish_release.py refresh-notes --tag "$RELEASE_TAG" --best-effort
-
-      - name: Sync updated release notes to MirrorChyan
-        if: steps.refresh.outputs.refreshed == 'true' && github.repository_owner == 'architect9331'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
-          gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release_note.yml -f "tag=$RELEASE_TAG" \
-            || echo "::warning::Failed to dispatch mirrorchyan_release_note.yml for $RELEASE_TAG"

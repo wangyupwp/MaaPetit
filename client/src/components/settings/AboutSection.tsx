@@ -164,6 +164,9 @@ export function AboutSection() {
                   {renderMarkdown(resolvedContent.description)}
                 </div>
               )}
+              <p className="mt-1 text-sm font-medium text-text-secondary">
+                {t('about.unofficialBuildNotice')}
+              </p>
             </div>
           </div>
 
@@ -313,6 +316,9 @@ export function AboutSection() {
                 <div className="mp-set-row-label">{t('about.license')}</div>
                 <div className="font-mono text-xs leading-5 text-text-secondary">
                   {renderMarkdown(resolvedContent.license)}
+                </div>
+                <div className="text-sm leading-5 text-text-secondary">
+                  {t('about.forkLicenseScope')}
                 </div>
               </div>
             )}

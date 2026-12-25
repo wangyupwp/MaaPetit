@@ -1761,6 +1761,8 @@ export default {
     license: '授權',
     contact: '聯絡方式',
     github: 'GitHub 儲存庫',
+    forkLicenseScope: '本版本整體沿用 AGPL-3.0-only。僅瀏覽器工作階段移交模組及其測試可另選 MITNC-1.0。第三方元件保留各自授權。',
+    unofficialBuildNotice: '這是由 wangyupwp 維護的非官方版本。',
     supportProject: '支持專案',
     supportProjectHint: '在 GitHub 上為 {{projectName}} 點個 Star',
     freeNoticeTitle: '免費開源防詐騙聲明',

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 wangyupwp
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-MITNC-1.0
+
 // Submit in the current tab so the HTTPS site can set a first-party HttpOnly cookie.
 // The ticket never appears in the URL, referrer or application storage.
 export function handoffTarget(origin: unknown, ticket: unknown): string | null {

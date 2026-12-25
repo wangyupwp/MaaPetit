@@ -249,7 +249,7 @@
     },
     {
       "title": "发布与更新",
-      "purpose": "说明版本号与发布流程：changelog.d/ 片段、scripts/release.py 与 publish_release.py、release 卡片渲染、Mirror酱 发布与镜像同步（mirrorchyan_release.yml、sync-update-mirrors.yml）、以及 agent 自动更新相关字段。",
+      "purpose": "说明版本号与发布流程：changelog.d/ 片段、scripts/release.py 与 publish_release.py、release 卡片渲染、镜像同步（sync-update-mirrors.yml）、以及 agent 自动更新相关字段。",
       "parent": "开发指南",
       "page_notes": [
         {

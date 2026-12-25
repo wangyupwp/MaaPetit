@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Parse and execute issue command
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const ALLOWED_USER_IDS = new Map([

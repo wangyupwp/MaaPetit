@@ -30,7 +30,7 @@ pnpm run dev:app
 ## 构建环境要求
 
 - **操作系统**：Windows 10 / 11 x64。
-- **Node.js**：固定为 **`24.13.0`**，版本记录在根目录 `.node-version` 中（`scripts/build.ps1 -Action Package` 会在编译前严格比对 `node --version`；`-Action Build` 本地编译仅发出警告）。
+- **Node.js**：固定为 **`24.16.0`**，版本记录在根目录 `.node-version` 中（`scripts/build.ps1 -Action Package` 会在编译前严格比对 `node --version`；`-Action Build` 本地编译仅发出警告）。
 - **pnpm**：固定为 **`10.28.0`**，由 `client/package.json` 的 `packageManager` 字段（含 SHA-512 校验串）锁定。CI 使用官方 `pnpm/action-setup`，本地安装 `pnpm`（或运行一次 `corepack enable pnpm`）后会自动按 `packageManager` 使用锁定版本；前端依赖安装强制启用 `--frozen-lockfile`（冻结 `client/pnpm-lock.yaml`）。
 - **Rust**：固定为 **`1.99.0`**，由根目录 `rust-toolchain.toml` 锁定（`rustup` 会自动切换至该版本）。安装 Rust 时须选择 `x86_64-pc-windows-msvc` 工具链；构建桌面端时强制使用 `Cargo.lock` 与 `--locked`。
 - **C++ 编译工具链**：Visual Studio 2022 或 Visual Studio Build Tools 2022，勾选「使用 C++ 的桌面开发」工作负载及 Windows 10/11 SDK。
@@ -75,7 +75,7 @@ sudo pacman -S webkit2gtk-4.1 libappindicator-gtk3 librsvg openssl libsoup3 base
 
 - **Linux 控制器系统库**：PipeWire（`libpipewire-0.3`）、`libei`（Gamescope 输入）与 `dbus`（`xdg-desktop-portal` ScreenCast）；若使用 `Portal + UInput` 模式，当前用户还需具备 `/dev/uinput` 读写权限。
 - **Rust**：`1.99.0`（由根目录 `rust-toolchain.toml` 锁定；首次执行 `cargo` 时会按文件中的 `targets` 额外安装 Windows target，属正常现象）。
-- **Node.js / pnpm**：Node.js `24.13.0`（`.node-version`）与 pnpm `10.28.0`（`client/package.json` 的 `packageManager`）；其他 Node 版本可用于本地调试，发版构建必须使用锁定版本。
+- **Node.js / pnpm**：Node.js `24.16.0`（`.node-version`）与 pnpm `10.28.0`（`client/package.json` 的 `packageManager`）；其他 Node 版本可用于本地调试，发版构建必须使用锁定版本。
 - **Python 运行环境（推荐 `uv`）**：在仓库根目录运行 `uv sync`（按 `.python-version` `3.12.10` 与 `uv.lock` 创建 `.venv/`，同时包含锁定版 `maafw` 动态库与 editable `maapetit` 包）。
 
 ### 命令
@@ -137,7 +137,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Action Package
 脚本按顺序执行以下步骤：
 
 1. 验证主机 Python 版本 `>= 3.11`，调用 `python scripts/release.py check` 核对源码清单、三端版本号、JSON/Python 语法与 OCR 模型 SHA-256。
-2. 核对 Node.js `v24.13.0` 与 pnpm `10.28.0`，在 `client/` 下执行 `pnpm install --frozen-lockfile` 与 `pnpm build:app`（调用 `tauri build --no-bundle -- --locked`）。
+2. 核对 Node.js `v24.16.0` 与 pnpm `10.28.0`，在 `client/` 下执行 `pnpm install --frozen-lockfile` 与 `pnpm build:app`（调用 `tauri build --no-bundle -- --locked`）。
 3. 按 `build/runtime.lock.json` 从锁定地址下载嵌入式 Python `3.12.10`（核对 SHA-256，缓存在 `.build/downloads/`），再通过 `uv export --frozen --no-default-groups` 与 `uv pip install --target --require-hashes` 安装锁定 Windows x64 Python wheels，并将 `maafw` / `MaaAgentBinary` wheel 中的原生库直接移至 `maafw/`。
 4. 在临时 staging 目录组装运行环境，在真实内嵌 Python 下执行 Agent 模块导入与 MaaFramework 资源加载自检（`verify-runtime`），收集第三方依赖许可证，打包完成后自动清理 staging 目录。
 5. 在 `artifacts/` 下产出运行包、源码包、可选传统安装包与校验清单：

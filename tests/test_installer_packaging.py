@@ -1185,7 +1185,7 @@ class InstallerPackagingTests(unittest.TestCase):
             self.assertIn("ref: ${{ github.ref }}", text, str(wf_path))
             self.assertIn("sparse-checkout: |\n            scripts\n            build", text, str(wf_path))
             self.assertIn(expected_group, text, str(wf_path))
-            self.assertIn("mirrorchyan_release_note.yml", text, str(wf_path))
+            self.assertNotIn("mirrorchyan", text.lower(), str(wf_path))
             # Upload jobs must not carry release-notes concurrency (decoupled into dedicated refresh job).
             upload_job_name = "macos-publish" if wf_path.name == "build-windows.yml" else "publish"
             upload_match = re.search(rf"(?ms)^  {upload_job_name}:\n(.*?)(?=^  \S|\Z)", text)

@@ -142,4 +142,4 @@ Apple Silicon Mac 可使用 **macOS 14+ 运行包**（`MaaPetit-v*-macos-aarch64
 
 ## 开源许可
 
-本项目代码采用 **[AGPL-3.0-only](LICENSE)**。第三方组件及素材的许可与来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [licenses/](licenses/)。
+本分支整体沿用 **[AGPL-3.0-only](LICENSE)**。仅浏览器会话交接模块及其测试（`client/src/utils/webHandoff.ts`、`client/tests/webHandoff.test.ts`）另提供 [MITNC-1.0](licenses/MITNC-1.0.txt) 授权，可任选其一。选择 AGPL 时不附加 MITNC 限制。第三方组件及素材的许可与来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [licenses/](licenses/)。

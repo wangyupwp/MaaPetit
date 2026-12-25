@@ -143,4 +143,4 @@ Thanks to everyone who contributed code, reported issues, and shared in-game sam
 
 ## License
 
-This project's source code is licensed under **[AGPL-3.0-only](LICENSE)**. Third-party component licenses and attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [licenses/](licenses/).
+This fork as a whole remains under **[AGPL-3.0-only](LICENSE)**. Only the browser session handoff module (`client/src/utils/webHandoff.ts`) and its test (`client/tests/webHandoff.test.ts`) are also available under [MITNC-1.0](licenses/MITNC-1.0.txt). You may choose either license for those files. The AGPL option carries no MITNC restrictions. Third-party component licenses and attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [licenses/](licenses/).

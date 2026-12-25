@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 wangyupwp
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-MITNC-1.0
+
 import { describe, expect, it } from 'vitest';
 import { handoffTarget } from '@/utils/webHandoff';
 

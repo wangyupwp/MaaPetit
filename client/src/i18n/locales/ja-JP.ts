@@ -1781,6 +1781,8 @@ export default {
     license: 'ライセンス',
     contact: 'お問い合わせ',
     github: 'GitHub リポジトリ',
+    forkLicenseScope: '本ビルド全体には AGPL-3.0-only が適用されます。ブラウザーのセッション引き継ぎモジュールとそのテストに限り、MITNC-1.0 も選択できます。第三者のコンポーネントにはそれぞれのライセンスが適用されます。',
+    unofficialBuildNotice: 'これは wangyupwp が管理する非公式ビルドです。',
     supportProject: 'プロジェクトを応援',
     supportProjectHint: 'GitHub で {{projectName}} に Star を付ける',
     freeNoticeTitle: '無料オープンソース・転売防止のお知らせ',

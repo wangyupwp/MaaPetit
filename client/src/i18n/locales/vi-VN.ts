@@ -1657,6 +1657,8 @@ export default {
     license: 'Giấy phép',
     contact: 'Liên hệ',
     github: 'Kho mã GitHub',
+    forkLicenseScope: 'Bản dựng này áp dụng AGPL-3.0-only. Chỉ mô-đun chuyển phiên trình duyệt và các bài kiểm thử của mô-đun này có thêm lựa chọn MITNC-1.0. Các thành phần bên thứ ba giữ giấy phép riêng.',
+    unofficialBuildNotice: 'Đây là bản dựng không chính thức do wangyupwp duy trì.',
     supportProject: 'Ủng hộ dự án',
     supportProjectHint: 'Gắn sao cho {{projectName}} trên GitHub',
     freeNoticeTitle: 'Tuyên bố miễn phí & mã nguồn mở',

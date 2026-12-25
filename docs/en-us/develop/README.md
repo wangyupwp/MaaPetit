@@ -30,7 +30,7 @@ MaaPetit/
 | Component | Pinned Version | Source of Truth |
 | --- | --- | --- |
 | Target OS | Windows 10 / 11 x64 · Linux x86_64 (experimental) | `build/runtime.lock.json`, `scripts/package_linux.py` |
-| Node.js | `24.13.0` | `.node-version` |
+| Node.js | `24.16.0` | `.node-version` |
 | pnpm | `10.28.0` | `client/package.json` (`packageManager`) |
 | Rust (MSVC) | `1.99.0` | `rust-toolchain.toml` (`Cargo.lock`, `--locked`) |
 | C++ Toolchain | Visual Studio 2022 + Windows SDK | Desktop development with C++ workload |

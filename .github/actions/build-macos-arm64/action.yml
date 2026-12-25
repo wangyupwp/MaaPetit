@@ -24,7 +24,7 @@ runs:
     - uses: actions/setup-python@v6
       with:
         python-version-file: .python-version
-    - uses: pnpm/action-setup@v4
+    - uses: pnpm/action-setup@v5
       with:
         package_json_file: client/package.json
     - uses: actions/setup-node@v6

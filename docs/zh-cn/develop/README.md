@@ -33,7 +33,7 @@ MaaPetit/
 | 组件 | 锁定版本 | 锁定位置 | 说明 |
 | --- | --- | --- | --- |
 | 目标平台 | Windows 10 / 11 x64 · Linux x86_64（实验性支持） | `build/runtime.lock.json`、`scripts/package_linux.py` | Win32 控制器、WGC 截图与 `WH_MOUSE_LL` 钩子依赖 Windows API |
-| Node.js | `24.13.0` | `.node-version` | `scripts/build.ps1` 构建前端前强制核对主次补丁版本 |
+| Node.js | `24.16.0` | `.node-version` | `scripts/build.ps1` 构建前端前强制核对主次补丁版本 |
 | pnpm | `10.28.0` | `client/package.json` (`packageManager`) | CI 使用 `pnpm/action-setup`，本地使用 `pnpm` 并执行 `--frozen-lockfile` |
 | Rust 工具链 | `1.99.0` (MSVC) | `rust-toolchain.toml` | Tauri 桌面端构建启用 `Cargo.lock` 与 `--locked` |
 | 构建机 Python / uv | `3.12.10` (`>= 3.11`) | `.python-version` / `uv` | `uv` 自动准备 `3.12.10` 并按 `uv.lock` 同步环境 |

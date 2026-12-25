@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Detect and remove remote-execution dropper comments
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const comment = context.payload.comment;

@@ -185,7 +185,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
-      actions: write
+      actions: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -200,14 +200,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: python3 scripts/publish_release.py refresh-notes --tag "$RELEASE_TAG" --best-effort
-      - name: Sync updated release notes to MirrorChyan
-        if: steps.refresh.outputs.refreshed == 'true' && github.repository_owner == 'architect9331'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
-          gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release_note.yml -f "tag=$RELEASE_TAG" \
-            || echo "::warning::Failed to dispatch mirrorchyan_release_note.yml for $RELEASE_TAG"
 
   retry:
     name: Schedule delayed macOS runner retry

@@ -1781,6 +1781,8 @@ export default {
     license: 'License',
     contact: 'Contact',
     github: 'GitHub Repository',
+    forkLicenseScope: 'This build remains under AGPL-3.0-only. Only the browser session handoff module and its tests also offer MITNC-1.0 as an alternative. Third-party components retain their own licenses.',
+    unofficialBuildNotice: 'This is an unofficial build maintained by wangyupwp.',
     supportProject: 'Support the project',
     supportProjectHint: 'Star {{projectName}} on GitHub',
     freeNoticeTitle: 'Free & Open-Source Statement',
