@@ -19,11 +19,11 @@
 
 Powered by [MaaFramework](https://github.com/MaaXYZ/MaaFramework) & [MXU](https://github.com/MistEO/MXU)
 
-[官网](https://maapetit.com) · [下载最新版](https://github.com/architect9331/MaaPetit/releases) · [文档中心](docs/zh-cn/README.md) · [使用手册](docs/zh-cn/manual/README.md) · [更新日志](CHANGELOG.md) · [开发文档](docs/zh-cn/develop/README.md)
+[官网](https://maapetit.com) · [下载官方最新版](https://github.com/architect9331/MaaPetit/releases) · [文档中心](docs/zh-cn/README.md) · [使用手册](docs/zh-cn/manual/README.md) · [更新日志](CHANGELOG.md) · [开发文档](docs/zh-cn/develop/README.md)
 
 </div>
 
-## 下载与安装
+## 官方版下载与安装
 
 前往 [Releases](https://github.com/architect9331/MaaPetit/releases) 下载 **Windows x64 运行包**（`MaaPetit-v*-win-x86_64.zip`），完整解压到普通目录后启动 `MaaPetit.exe`。
 
@@ -101,20 +101,7 @@ Apple Silicon Mac 可使用 **macOS 14+ 运行包**（`MaaPetit-v*-macos-aarch64
 - **协议规范**：[协议总览](docs/zh-cn/protocol/README.md)（`interface.json` 任务配置、Pipeline 节点与模型约定、本地 stdio MCP 工具协议）
 - **开发文档**：[开发者导览](docs/zh-cn/develop/README.md) · [系统架构](docs/zh-cn/develop/architecture.md) · [本地构建与打包](docs/zh-cn/develop/build.md) · [参与贡献](docs/zh-cn/develop/contributing.md) · [功能永久不予实现声明](docs/zh-cn/develop/non-goals.md)
 
-## 参与开发
 
-欢迎提交代码、分享实机截图与使用反馈。提议或开发新功能前请先查阅[功能永久不予实现声明](docs/zh-cn/develop/non-goals.md)；环境准备与构建流程见[本地构建与打包](docs/zh-cn/develop/build.md)，客户端与 Python Agent 协作方式见[系统架构](docs/zh-cn/develop/architecture.md)。
-
-## 交流与反馈
-
-- 💬 **用户 QQ 群**：**1131051992**（1 群） / **1139251633**（2 群） / **1129074063**（3 群） / **1140330401**（4 群） / **633120135**（5 群）  
-  日常使用问题、功能建议、实机截图反馈与闲聊交流，加入其中任意一个即可。
-- 👨‍💻 **开发 QQ 群**：**1136899996**  
-  仅用于技术讨论、代码贡献与开发调试，日常使用问题请前往用户交流群。
-
-也可以直接提交 [GitHub Issue](https://github.com/architect9331/MaaPetit/issues) 反馈问题或建议。
-
-如果 MaaPetit 帮你省下了时间，欢迎点个 [⭐ Star](https://github.com/architect9331/MaaPetit) 支持我们。
 
 ## 致谢
 
@@ -124,21 +111,7 @@ Apple Silicon Mac 可使用 **macOS 14+ 运行包**（`MaaPetit-v*-macos-aarch64
 - [XXB](https://github.com/mywen35-beep/XXB)：钓鱼咬钩图标与红线张力检测思路参考。
 - [MaaCommonAssets](https://github.com/MaaXYZ/MaaCommonAssets) / [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)：OCR 模型。
 
-感谢参与开发、反馈问题和分享实机样本的朋友。
 
-<a href="https://github.com/architect9331/MaaPetit/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=architect9331/MaaPetit" alt="Contributors" />
-</a>
-
-## Star History
-
-<a href="https://www.star-history.com/#architect9331/MaaPetit&Date">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=architect9331/MaaPetit&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=architect9331/MaaPetit&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=architect9331/MaaPetit&type=Date" />
- </picture>
-</a>
 
 ## 开源许可
 
