@@ -1,6 +1,6 @@
 # 测试、CI 与发布
 
-本文汇总本地静态校验、单元测试、前后端编译检查命令，以及 GitHub Actions 持续集成、自动化发版、增量更新补丁与备用镜像同步机制。
+提交前先运行清单校验，再按改动范围运行对应测试。面向 `main` 的 PR 会运行 CI，发版需单独触发。
 
 ## 测试范围与用例组织
 
@@ -15,61 +15,62 @@
 ### 1. 源码清单与模型锁校验（`release.py check`）
 
 ```powershell
-uv run --frozen python scripts/release.py check
+uv run --no-project python scripts/release.py check
 ```
 
-该脚本在数秒内完成 8 项完整性核对：
+该脚本核对以下事项，并将最终公开文件列表写入 `.build/source-files.txt`：
 
 1. `uv.lock` 与 `pyproject.toml` 保持同步（`uv lock --check --offline --no-cache`）。
-2. `client/package.json`、`client/src-tauri/tauri.conf.json` 与 `client/src-tauri/Cargo.toml` 三处客户端版本号完全一致。
-3. `build/resource-models.lock.json` 中记录的 3 个 PP-OCRv6 small 文件（`det.onnx`、`rec.onnx`、`keys.txt`）字节大小与 SHA-256 均未篡改。
-4. `interface.json` 的全部 `import` 分片文件与 `languages` 语言包文件在磁盘上均存在。
-5. `changelog.d/` 目录下的全部更新日志碎片文件名符合 `<简短标识>.<feat|opt|fix|refactor|docs>.md` 且仅包含非空单级 `- ` 条目。
-6. 纳入公开源码范围的所有 `.json` 文件（排除采用 JSONC 语法的 `tsconfig*.json`）均可被严格解析。
-7. 所有 `.py` 源文件均可通过 `compile()` 语法编译检查。
-8. 单个公开源文件体积均小于 GitHub `100 MiB` 限制，并将最终公开文件列表写入 `.build/source-files.txt`。
+2. `client/src-tauri/tauri.conf.json` 的 `version` 引用 `../package.json`；`client/src-tauri/Cargo.toml` 的 `[workspace.package].version` 与 `client/package.json` 一致；各 workspace 成员使用 `version.workspace = true`；`Cargo.lock` 中对应本地包版本与前端版本一致。
+3. `build/resource-models.lock.json` 记录的 OCR 模型文件字节大小与 SHA-256 未被改动。
+4. `interface.json` 的全部 `import` 分片与 `languages` 语言包文件存在。
+5. `changelog.d/` 碎片文件名符合 `<简短标识>.<feat|opt|fix|refactor|docs>.md`，且仅包含非空单级 `- ` 条目。
+6. 纳入公开源码范围的 `.json` 文件可被严格解析（`tsconfig*.json` 使用 JSONC，由前端构建检查）。
+7. 所有 `.py` 源文件可通过 `compile()` 语法检查。
+8. 单个公开源文件体积小于 GitHub `100 MiB` 限制。
 
 ### 2. Python 单元测试套件（`pytest`）
 
 ```powershell
-# 跑全量测试套件（uv 会按 .python-version 与 uv.lock 自动同步环境）
+uv sync --frozen
 uv run --frozen ty check
-uv run --frozen pytest
+uv run --frozen pytest -v
 
-# 单独跑某一个测试模块（如文档与 MCP 契约测试）
+# 只检查文档与 MCP
 uv run --frozen pytest tests/test_docs_and_mcp.py -v
 ```
 
-`uv sync --frozen` 会一次性安装全部锁定的运行时与测试依赖（包含 `numpy`、`opencv-python` 与发版卡片单测所需的 `pillow`）。`tests/` 目录覆盖以下核心领域：
+CI 的 Python 作业用 `uv run --frozen pytest -n auto --dist worksteal --durations=20 -v` 并行运行测试。文档预检单独运行 `tests/test_docs_and_mcp.py`，检查双语路径、导航、链接、锚点和手册检索。
 
-- **视觉、钓鱼与寻路**：`test_coastal_ai.py`（`ort_ctypes` 探测与空指针防护）、`test_fishing_and_gold.py`、`test_fishing_hardening.py`、`test_fishing_pr_nav_enhancements.py`（`M` 图定位返海与平滑掉头）、`test_fishing_stats.py`、`test_cooking_vision.py`、`test_rhythm_vision.py`、`test_eat_and_popups.py`、`test_safe_eat_precheck.py`。
-- **节奏挑战音频识别**：`test_rhythm_dsp.py`（NumPy 信号处理对照 SciPy 生成的参考数据）、`test_rhythm_audio.py`（模板、流式检测与回合切分）、`test_rhythm_audio_runtime.py`（在假采集上验证音频会话：预卷、丢失音频补静音、检测线程退出，不访问真实设备）、`test_rhythm_charts.py`（随包谱库及其模型、格式校验与调试 UI 的谱库读写）、`test_rhythm_chart_tracker.py`（在模拟的 LISTEN 小节上验证谱面锁定、曲速分组与网格拟合）、`test_rhythm_song_card.py`（曲目卡的曲名与难度识别）。
-- **前后台控制、画面与 HDR 兼容**：`test_config_and_window.py`、`test_display_profiles.py`（16:9 与 16:10 视口）、`test_hdr_controller_compat.py`、`test_resident_assist.py`、`test_pickup_filter.py`、`test_daily_clock.py`。
-- **游戏音频采集**：`test_game_audio.py`（不打开音频设备；覆盖重采样、时间轴与读游标，并用假 COM 对象检查 WASAPI 调用顺序与引用计数，COM 部分仅在 Windows 上运行）。
-- **多语言、文档导航与发布链路**：`test_i18n_integrity.py`（社区维护的 `vi_vn.json` 与客户端 `vi-VN.ts` 不做严格键集校验，仅检查孤立键、占位符与残留中文）、`test_docs_and_mcp.py`、`test_release_cache.py`、`test_telemetry.py`。
+`tests/` 按业务领域归并用例，主要包括视觉与钓鱼寻路、节奏挑战音频、前后台与画面兼容、游戏音频采集，以及多语言、文档导航与发布链路。新增用例优先补到已有领域文件。
+
+常驻辅助的 `test_assist_stories.py` 写的是玩家看得到的：画面上有什么，什么时候按了什么。它给整个常驻辅助放一个编出来的游戏（`tests/assist_stories/`），所以只跟着它做的事变，不跟着代码的写法变。改了代码又不想改它做的事，就跑 `uv run --frozen python -m tests.assist_stories --against upstream/main`：给改前和改后各放 3000 段画面，哪里先不一样就列出来。`test_assist_kinds.py` 看着各样帮忙互不牵连，新添一样漏了什么它会说。
 
 ### 3. 前端类型检查与生产构建
 
 ```powershell
-cd client
-pnpm install --frozen-lockfile
-pnpm test
-pnpm run build
+pnpm --dir client install --frozen-lockfile
+pnpm --dir client run build
+pnpm --dir client test
 ```
 
-`pnpm run build` 先运行 `tsc` 执行全量 TypeScript 类型检查，再运行 `vite build` 验证前端打包产物。
+`pnpm run build` 先运行 `tsc` 检查 `client/src` 的类型，再运行 `vite build`。`pnpm test` 先检查图鉴和料理的测试的类型（`client/tests/tsconfig.json` 里列出的，别的测试还没有查），再按 `client/vitest.config.ts` 运行匹配 `tests/**/*.test.ts` 的测试；只跑一个文件时用 `pnpm vitest run tests/<文件>`。
 
 ### 4. Rust 宿主编译检查与单测
 
+在 `client/src-tauri/` 下按平台复现 CI 的 Rust 检查。干净工作区运行 `cargo clippy`、`cargo build` 或 `cargo test --workspace` 前，需先存在 `client/dist/index.html`。本地可在仓库根目录执行 `pnpm --dir client run build`；CI 会在 Cargo 编译前创建占位文件。
+
 ```powershell
-cd client/src-tauri
-cargo check --locked
-cargo test --locked
+# Linux
+cargo check --workspace --all-targets --locked
+
+# Windows
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo build --workspace --all-targets --locked
+cargo test --workspace --locked
 ```
 
-`client/src-tauri/crates/maapetit-core/src/hdr/` 中的色调映射参数计算、客户区裁剪和四级错误退避状态机均提供脱离窗口环境的纯 Rust 单元测试。
-
-`pnpm test` 按 `client/vitest.config.ts` 的配置运行匹配 `tests/**/*.test.ts` 的测试。CI 的 `client-checks` 运行前端测试与构建，`python-checks` 运行 `uv run --frozen ty check` 和 pytest。文档改动还会在 `preflight` 运行 `test_docs_and_mcp.py`，核对双语文档的导航、链接与锚点。
+`client/src-tauri/crates/system/hdr/src/` 中的色调映射参数计算、客户区裁剪和四级错误退避状态机均提供脱离窗口环境的纯 Rust 单元测试。CI 的 `client-checks` 运行前端测试与构建，`python-checks` 运行 `ty check`、条件警告报告和 pytest。`preflight` 每次都运行 `test_ci_filters.py` 和 `test_framework_docs.py`：一种语言的代码或测试读到的文件改了，它的检查也要跑；框架文档里写的名字，代码里要找得到。文档改动还会在 `preflight` 运行 `tests/test_docs_and_mcp.py`，核对双语文档的导航、链接与锚点。
 
 ### 灵动岛时间线与 Windows 基线
 
@@ -90,7 +91,7 @@ uv run --frozen --with psutil==7.2.2 --with pywin32==312 python scripts/island_b
 
 ## GitHub Actions 工作流一览
 
-`.github/workflows/` 下的核心工作流如下：
+工作流定义见 [`.github/workflows/`](https://github.com/architect9331/MaaPetit/tree/main/.github/workflows)。下表列出哪些结果会让检查失败，GitHub 是否阻止合并取决于目标分支的保护规则。
 
 | 工作流文件 | 名称 | 触发条件 | 运行环境与职责 |
 | --- | --- | --- | --- |
@@ -125,6 +126,7 @@ gh workflow run build-windows.yml --ref release/0.2.5 -f version=0.2.5
 4. **未公开版本续接**：若上一次运行已完成版本定稿提交，但后续 Windows 编译或上传失败导致该版本尚未公开，下次触发工作流时会把新补充的 `changelog.d/` 碎片或 `## [待发布]` 条目按分类并入该未公开版本，不会在 `CHANGELOG.md` 中产生重复的版本标题。
 5. **哈希核验与草稿保护**：`publish` 阶段将更新说明里的 `docs/...` 相对路径重写为 GitHub blob 绝对链接，创建指向本次构建提交的 `v<版本号>` 标签，上传所有产物到草稿 Release，逐个比对 GitHub 远端附件哈希无误后才将 Release 公开（默认标为预发布）。
 6. **失败重跑边界**：若上传中途网络中断，附件不完整的 Release 会保留为草稿（Draft），维护者可直接在原工作流运行页重跑失败的 `publish` 任务以同一提交恢复上传。若同名标签或草稿已归属其他提交，发布脚本会立即拒绝覆盖，防止移动已存在的标签或混拼不同提交的二进制附件；此时应重跑原构建或递增版本号发布新提交。同一版本已公开时保留原有标签与附件。
+7. **留下这一版存的文件**：`prepare` 用 `scripts/saved_files.py` 把存档里这一版才有的写法，从用例抄进 `tests/fixtures/saved/v<版本号>/`。玩家手里从此有这样的存档，以后每一版的测试都要把它们读出来，一样不少。这个目录只增不改，改了已有版本的文件 CI 会报。不经工作流发版时，手动运行 `python scripts/saved_files.py v<版本号>`，和版本号一起提交。
 
 ## 增量补丁机制（`scripts/incremental.py`）
 

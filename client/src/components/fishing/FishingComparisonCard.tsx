@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import {
+  FISHING_MODES,
   formatDuration,
   type FishingMode,
   type FishingStatsResponse,
@@ -61,8 +62,8 @@ function DeltaBadge({
         nearZero
           ? 'bg-bg-tertiary text-text-secondary'
           : good
-            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-            : 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+            ? 'bg-[var(--color-success-bg)] text-success'
+            : 'bg-[var(--color-error-bg)] text-error',
       )}
     >
       {nearZero ? (
@@ -185,11 +186,8 @@ export function FishingComparisonCard({
 
   const modeFilterOptions: SegmentedOption<ModeFilterKey>[] = [
     { value: 'all', label: TC('allModes') },
-    { value: 'coastal', label: modeShort('coastal') },
-    { value: 'bazaar_bridge', label: modeShort('bazaar_bridge') },
-    { value: 'inland_lake', label: modeShort('inland_lake') },
-    ...(hasSpot ? [{ value: 'spot' as const, label: modeShort('spot') }] : []),
-    { value: 'assist', label: modeShort('assist') },
+    ...FISHING_MODES.filter(mode => mode !== 'spot' || hasSpot)
+      .map(value => ({ value, label: modeShort(value) })),
   ];
 
   return (
@@ -251,7 +249,7 @@ export function FishingComparisonCard({
                 <div className="rounded-xl border border-border bg-bg-canvas/75 p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-sky-500/20 text-xs font-extrabold text-sky-600 dark:text-sky-300">
+                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[var(--color-blue-bg)] text-xs font-extrabold text-[var(--color-blue-text)]">
                         A
                       </span>
                       <SelectDropdown
@@ -263,7 +261,7 @@ export function FishingComparisonCard({
                         }}
                         minMenuWidth={280}
                         className="min-w-[200px] flex-1"
-                        triggerClassName="!h-8 !rounded-lg !border-border-strong !bg-bg-elevated !px-2.5 !text-xs"
+                        triggerClassName="mp-control-sm"
                         options={sessions.slice(0, 30).map((s) => ({
                           value: s.id,
                           label: formatSessionOption(s),
@@ -274,7 +272,7 @@ export function FishingComparisonCard({
                     <span className="text-xs font-extrabold text-text-muted px-1">VS</span>
 
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-violet-500/20 text-xs font-extrabold text-violet-600 dark:text-violet-300">
+                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[var(--color-purple-bg)] text-xs font-extrabold text-[var(--color-purple-text)]">
                         B
                       </span>
                       <SelectDropdown
@@ -283,7 +281,7 @@ export function FishingComparisonCard({
                         onChange={setSelectedBId}
                         minMenuWidth={280}
                         className="min-w-[200px] flex-1"
-                        triggerClassName="!h-8 !rounded-lg !border-border-strong !bg-bg-elevated !px-2.5 !text-xs"
+                        triggerClassName="mp-control-sm"
                         options={sessions
                           .slice(0, 30)
                           .filter((s) => s.id !== sessionA!.id)
@@ -343,18 +341,18 @@ export function FishingComparisonCard({
 
                         <div className="space-y-1.5 text-xs tabular-nums">
                           <div className="flex items-center gap-2">
-                            <span className="w-4 font-bold text-sky-600 dark:text-sky-300">A</span>
+                            <span className="w-4 font-bold text-[var(--color-blue-text)]">A</span>
                             <div className="h-2 flex-1 overflow-hidden rounded-full bg-bg-tertiary">
                               <div
                                 style={{ width: `${m.barPctA}%` }}
-                                className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-400"
+                                className="h-full rounded-full bg-[var(--color-blue-text)]"
                               />
                             </div>
                             <span
                               className={clsx(
                                 'w-24 text-right font-bold',
                                 m.better === 'a'
-                                  ? 'text-sky-600 dark:text-sky-300'
+                                  ? 'text-[var(--color-blue-text)]'
                                   : 'text-text-primary',
                               )}
                             >
@@ -363,18 +361,18 @@ export function FishingComparisonCard({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <span className="w-4 font-bold text-violet-600 dark:text-violet-300">B</span>
+                            <span className="w-4 font-bold text-[var(--color-purple-text)]">B</span>
                             <div className="h-2 flex-1 overflow-hidden rounded-full bg-bg-tertiary">
                               <div
                                 style={{ width: `${m.barPctB}%` }}
-                                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-400"
+                                className="h-full rounded-full bg-purple"
                               />
                             </div>
                             <span
                               className={clsx(
                                 'w-24 text-right font-semibold',
                                 m.better === 'b'
-                                  ? 'text-violet-600 dark:text-violet-300'
+                                  ? 'text-[var(--color-purple-text)]'
                                   : 'text-text-secondary',
                               )}
                             >
@@ -477,10 +475,10 @@ export function FishingComparisonCard({
                         className={clsx(
                           'h-full rounded-full transition-[width] duration-300',
                           row.isBestCph
-                            ? 'bg-gradient-to-r from-amber-400 via-emerald-500 to-cyan-400'
+                            ? 'bg-gold'
                             : idx === 0
-                              ? 'bg-gradient-to-r from-sky-500 to-emerald-400'
-                              : 'bg-gradient-to-r from-violet-500/80 to-sky-400/80',
+                              ? 'bg-accent'
+                              : 'bg-purple/75',
                         )}
                       />
                     </div>

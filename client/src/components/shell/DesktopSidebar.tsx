@@ -11,7 +11,7 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { GAME_ICONS } from '@/assets/gameIcons';
 import { useAppStore } from '@/stores/appStore';
-import type { PageView } from '@/stores/types';
+import { useDialogueHotkey } from '@/hooks/useDialogueHotkey';
 import { isTauri, isWindowsOS } from '@/utils/paths';
 import { isWin32Instance } from '@/utils/idleRelease';
 import { useExplorationStore } from '@/services/explorationService';
@@ -23,56 +23,8 @@ import { TopBarUpdateIndicator } from '../TopBarUpdateIndicator';
 import { LaunchGameButton } from './LaunchGameButton';
 import { IntegrityBadge } from './IntegrityNotice';
 import { WindowPinControl } from './WindowPinControl';
+import { menuOf, type MenuPage, type PageView } from './pages';
 import { useShell } from './ShellContext';
-
-interface SidebarNavItem {
-  page: PageView;
-  labelKey: string;
-  fallback: string;
-  iconSrc: string;
-  desktopOnly?: boolean;
-}
-
-const PLANNING_ITEMS: SidebarNavItem[] = [
-  { page: 'crop', labelKey: 'quickAssist.cropTileTitle', fallback: '作物与堆肥', iconSrc: GAME_ICONS.wheat },
-  { page: 'flower', labelKey: 'quickAssist.flowerTileTitle', fallback: '花朵杂交', iconSrc: GAME_ICONS.flower },
-  { page: 'cooking', labelKey: 'quickAssist.cookingTileTitle', fallback: '料理食谱', iconSrc: GAME_ICONS.dish },
-];
-
-const HANDBOOK_ITEMS: SidebarNavItem[] = [
-  { page: 'neighbor', labelKey: 'redesign.nav.neighbor', fallback: '友邻手册', iconSrc: GAME_ICONS.npc },
-  { page: 'creature', labelKey: 'redesign.nav.creature', fallback: '生物手册', iconSrc: GAME_ICONS.shell },
-  { page: 'furniture', labelKey: 'handbook.living.furniture', fallback: '家具', iconSrc: GAME_ICONS.furniture },
-  { page: 'clothing', labelKey: 'handbook.living.clothing', fallback: '服饰', iconSrc: GAME_ICONS.clothing },
-  { page: 'starsea', labelKey: 'redesign.nav.starsea', fallback: '星海探索', iconSrc: GAME_ICONS.starsea },
-];
-
-const COMMUNITY_TOOL_ITEMS: SidebarNavItem[] = [
-  { page: 'aggregator', labelKey: 'redesign.nav.marketShort', fallback: '聚合站', iconSrc: GAME_ICONS.ticket },
-  {
-    page: 'assist',
-    labelKey: 'redesign.nav.assistShort',
-    fallback: '常驻辅助',
-    iconSrc: GAME_ICONS.plan,
-    desktopOnly: true,
-  },
-  {
-    page: 'minigames',
-    labelKey: 'redesign.nav.minigames',
-    fallback: '星空街市',
-    iconSrc: GAME_ICONS.minigames,
-    desktopOnly: true,
-  },
-  {
-    page: 'album',
-    labelKey: 'redesign.nav.album',
-    fallback: '本地相册',
-    iconSrc: GAME_ICONS.album,
-    desktopOnly: true,
-  },
-  { page: 'tileArt', labelKey: 'tileArt.title', fallback: '拼豆设计', iconSrc: GAME_ICONS.tileArt },
-  { page: 'statistics', labelKey: 'redesign.nav.statistics', fallback: '统计', iconSrc: GAME_ICONS.cards },
-];
 
 /**
  * Icon-rail geometry shared by every rail row: the 56px rail minus `nav.p-3` padding leaves
@@ -105,8 +57,9 @@ function NavGroupHeading({ label }: { label: string }) {
   );
 }
 
-export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
+export function DesktopSidebar() {
   const { t } = useTranslation();
+  const dialogueHotkey = useDialogueHotkey();
   const {
     navigateRootPage,
     sidebarCollapsed,
@@ -151,13 +104,6 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
     [instances],
   );
 
-  const visibleTools = useMemo(
-    () => COMMUNITY_TOOL_ITEMS.filter((item) =>
-      (!item.desktopOnly || tauriRuntime) && (item.page !== 'minigames' || isWindowsOS()),
-    ),
-    [tauriRuntime],
-  );
-
   const connectionStatus = activeInstanceId ? instanceConnectionStatus[activeInstanceId] : undefined;
   // 优先级：已连接 > 连接中 > 空闲 > 未连接。
   // 常驻辅助用自己的连接，它在运行时游戏窗口其实是连着的，启动时也算连接中；
@@ -197,20 +143,20 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
     },
   }[connectionState];
 
-  const renderNavItem = (item: SidebarNavItem) => {
-    const active = currentPage === item.page;
-    const label = t(item.labelKey, item.fallback);
-    const assist = item.page === 'assist';
+  const renderNavItem = ({ page, title, shortTitle = title, icon }: MenuPage & { page: PageView }) => {
+    const active = currentPage === page;
+    const label = t(shortTitle);
+    const assist = page === 'assist';
     const description = assist
       ? [label, t(assistEnabled ? 'redesign.status.on' : 'redesign.status.off'), dialogueHotkey].join(' · ')
       : label;
     return (
-      <Tooltip key={item.page} side="right" content={collapsed ? label : undefined}>
+      <Tooltip key={page} side="right" content={collapsed ? label : undefined}>
         <button
           type="button"
-          onClick={() => navigateRootPage(item.page)}
+          onClick={() => navigateRootPage(page)}
           aria-current={active ? 'page' : undefined}
-          data-selection-key={item.page}
+          data-selection-key={page}
           aria-label={assist ? description : undefined}
           className={clsx(
             'w-full rounded-md flex items-center text-reading select-none text-left focus-visible:outline-2 focus-visible:outline-accent',
@@ -222,7 +168,7 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
           )}
         >
           <img
-            src={item.iconSrc}
+            src={icon}
             alt=""
             aria-hidden="true"
             className={clsx(RAIL_ICON, 'object-contain select-none')}
@@ -300,18 +246,18 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
         {/* Group 1: 规划 */}
         <div className="space-y-1">
           <NavGroupHeading label={t('redesign.nav.planning', '规划')} />
-          <div className="space-y-1">{PLANNING_ITEMS.map(renderNavItem)}</div>
+          <div className="space-y-1">{menuOf('planning').map(renderNavItem)}</div>
         </div>
 
         {/* Group 2: 图鉴 */}
         <div className="space-y-1">
           <NavGroupHeading label={t('redesign.nav.handbooks', '星布谷图鉴')} />
-          <div className="space-y-1">{HANDBOOK_ITEMS.map(renderNavItem)}</div>
+          <div className="space-y-1">{menuOf('handbooks').map(renderNavItem)}</div>
         </div>
         {/* Group 3: 社区与工具 */}
         <div className="space-y-1">
           <NavGroupHeading label={t('redesign.nav.communityAndTools', '社区与工具')} />
-          <div className="space-y-1">{visibleTools.map(renderNavItem)}</div>
+          <div className="space-y-1">{menuOf('communityAndTools').map(renderNavItem)}</div>
         </div>
 
         <span aria-hidden="true" className="winter-drift">
@@ -322,20 +268,16 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
         </span>
       </FloatingScroll>
 
-      {/* Keep the footer out of its own stacking context so the selection highlight can sweep
-          over the connection surface; its contents lift themselves above the indicator. */}
-      <div className="shrink-0 px-3 pt-1 pb-3 flex flex-col gap-1">
+      {/* Direction B readable game connection status card + utility actions */}
+      <div className="shrink-0 px-3 pt-1 pb-3 flex flex-col gap-1.5">
         <div className="relative z-[1] flex flex-wrap items-center gap-1 empty:hidden">
           {tauriRuntime && <TopBarUpdateIndicator placement="sidebar" />}
           <IntegrityBadge />
           {tauriRuntime && isWindowsOS() && <LaunchGameButton collapsed={collapsed} />}
         </div>
-        <div className={clsx(
-          'relative z-[1] grid justify-items-center',
-          collapsed ? 'grid-cols-1 gap-1' : 'grid-cols-[repeat(4,minmax(0,2rem))] justify-between',
-        )}>
+        <div className="mp-conn-card relative z-[1]">
           <Tooltip
-            content={connectionPill.label}
+            content={collapsed ? connectionPill.label : undefined}
             className={connectPopoverOpen ? 'hidden' : undefined}
           >
             <button
@@ -347,24 +289,36 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
               aria-expanded={connectPopoverOpen}
               aria-label={connectionPill.label}
               className={clsx(
-                'relative size-8 max-w-full rounded-md inline-flex items-center justify-center',
+                'relative w-full rounded-md flex items-center text-left',
+                collapsed ? 'size-8 justify-center' : 'h-8 px-2 gap-2',
                 'mp-nav-conn',
                 connectionPill.className,
               )}
             >
-              <Gamepad2 className="size-[18px]" aria-hidden="true" />
-              <span
-                aria-hidden="true"
-                className={clsx('absolute top-1 right-1 size-[7px] rounded-full ring-2 ring-bg-chrome', connectionPill.dotClassName)}
-              />
+              <span className="relative inline-flex shrink-0 items-center justify-center">
+                <Gamepad2 className="size-[17px]" aria-hidden="true" />
+                <span
+                  aria-hidden="true"
+                  className={clsx(
+                    'absolute -top-0.5 -right-0.5 size-[7px] rounded-full ring-2 ring-bg-panel',
+                    connectionPill.dotClassName,
+                  )}
+                />
+              </span>
+              <span className="mp-nav-fade flex-1 min-w-0 truncate text-caption font-semibold text-text-primary">
+                {connectionPill.label}
+              </span>
             </button>
           </Tooltip>
           {tauriRuntime && (
-            <>
+            <div className={clsx(
+              'grid justify-items-center',
+              collapsed ? 'grid-cols-1 gap-1' : 'grid-cols-3 gap-1 pt-0.5 border-t border-border/70',
+            )}>
               <IslandToolbarButton />
               <MinimapToolbarButtons placement="sidebar" collapsed={collapsed} />
               <WindowPinControl collapsed={collapsed} />
-            </>
+            </div>
           )}
         </div>
         <div className={clsx('flex gap-1', collapsed && 'flex-col')}>

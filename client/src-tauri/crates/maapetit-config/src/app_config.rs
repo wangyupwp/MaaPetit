@@ -129,10 +129,6 @@ impl Snapshot {
     pub fn bot_control_revision(&self) -> u64 {
         self.notification.control()
     }
-
-    pub fn bot_authorization_revision(&self) -> u64 {
-        self.notification.bot_authorization()
-    }
 }
 
 /// 备份目录（位于 `{data_path}/cache/` 下）
@@ -764,6 +760,18 @@ impl AppConfigState {
         } = self
             .key
             .prepare(project, self.interface(), &current.value, change)?;
+        let current_channels = current.value["settings"]["externalNotification"]["configs"]
+            .as_array()
+            .map_or(0, Vec::len);
+        let incoming_channels = config["settings"]["externalNotification"]["configs"]
+            .as_array()
+            .map_or(0, Vec::len);
+        if incoming_channels > crate::MAX_NOTIFICATION_CHANNELS
+            && (current_channels <= crate::MAX_NOTIFICATION_CHANNELS
+                || incoming_channels > current_channels)
+        {
+            return Err(Invalid("通知渠道数量超过上限（最多 64 个）"));
+        }
         // Older clients can save unrelated edits without either region field.
         if crate::configured_server(&config).is_none() {
             if let Some(server) = crate::configured_server(&current.value) {
@@ -782,7 +790,7 @@ impl AppConfigState {
 
         let config_path = config_dir.join(&config_filename);
 
-        // 防止空实例列表覆盖已有非空配置（与前端 configService.ts 保持一致）
+        // 防止空实例列表覆盖已有非空配置（与前端 stores/configFile.ts 保持一致）
         let new_instances_empty = config
             .get("instances")
             .and_then(|v| v.as_array())
@@ -918,7 +926,7 @@ impl AppConfigState {
 // ============================================================================
 
 /// 原子写入配置文件：先写到临时文件并落盘，再 rename 覆盖正式文件。
-/// 与前端 configService.ts 保持一致，避免进程在写入中途被杀时把配置文件截断为 0 字节。
+/// 与前端 stores/configFile.ts 保持一致，避免进程在写入中途被杀时把配置文件截断为 0 字节。
 fn atomic_write_config(config_path: &Path, content: &str) -> Result<(), String> {
     write_atomic(config_path, content).map_err(|e| format!("写入配置文件失败: {}", e))
 }
@@ -1655,6 +1663,53 @@ mod ownership {
         assert!(AppConfigState::acquire(&dir, &dir).is_err());
         drop(first);
         drop(AppConfigState::acquire(&dir, &dir).unwrap());
+        remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn commit_rejects_oversized_notification_channel_list() {
+        let dir = temp_dir().join(format!(
+            "maapetit-channel-limit-commit-{}-{}",
+            process_id(),
+            Local::now().timestamp_micros()
+        ));
+        let store = AppConfigState::open(&dir, &dir);
+        let make_config = |count: usize| {
+            let configs: Vec<Value> = (0..count)
+                .map(|i| {
+                    serde_json::json!({
+                        "id": format!("hook-{i}"),
+                        "type": "customWebhook",
+                        "url": format!("https://example.com/{i}"),
+                        "body": "{}"
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "version": "1.0",
+                "instances": [],
+                "settings": {
+                    "externalNotification": {
+                        "delivery": {"enable": true},
+                        "configs": configs
+                    }
+                }
+            })
+        };
+        assert!(matches!(
+            store.commit(0, make_config(500)),
+            Err(CommitError::Invalid(_))
+        ));
+        assert!(matches!(
+            store.commit(0, make_config(crate::MAX_NOTIFICATION_CHANNELS + 1)),
+            Err(CommitError::Invalid(_))
+        ));
+        assert_eq!(store.snapshot().revision, 0);
+        let rev = store
+            .commit(0, make_config(crate::MAX_NOTIFICATION_CHANNELS))
+            .unwrap();
+        assert_eq!(rev, 1);
+        drop(store);
         remove_dir_all(dir).unwrap();
     }
 }

@@ -18,10 +18,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
       - name: Verify source manifests & model hashes
         run: uv run --no-project python scripts/release.py check
+      - name: Check what the languages read of each other, and the names in the framework docs
+        run: PYTHONPATH=src uv run --no-project --with pytest pytest tests/test_ci_filters.py tests/test_i18n_integrity.py tests/test_framework_docs.py
+      - name: Files that a release saved stay as they were
+        run: git diff --exit-code --diff-filter=MD HEAD^ HEAD -- 'tests/fixtures/saved/v*'
       - name: Validate .github YAML files
         run: |
           uv run --no-project --with pyyaml python - <<'PY'

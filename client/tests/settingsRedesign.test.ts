@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
 import manifest from '../../interface.json';
-import { GameEngineSection } from '@/components/settings/game/GameEngineSection';
+import { GameEngineSection } from '@/features/settings/game/GameEngineSection';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { it, expect, vi } from 'vitest';
-import { resolveSettingsTarget, settingsPages } from '@/components/settings/navigation';
-import { BotControlCard } from '@/components/settings/remote/BotControlCard';
+import { resolveSettingsTarget, settingsPages } from '@/features/settings/navigation';
+import { BotControlCard } from '@/features/settings/remote/BotControlCard';
 
-import { TaskSettingsSection } from '@/components/settings/game/TaskSettingsSection';
-import { TaskRuntimeSection } from '@/components/settings/game/TaskRuntimeSection';
-import { HotkeysPageSection } from '@/components/settings/game/HotkeysPageSection';
-import { PrivacySection } from '@/components/settings/system/PrivacySection';
-import { SettingFilter } from '@/components/settings/settingFilter';
+import { TaskSettingsSection } from '@/features/settings/game/TaskSettingsSection';
+import { TaskRuntimeSection } from '@/features/settings/game/TaskRuntimeSection';
+import { HotkeysPageSection } from '@/features/settings/game/HotkeysPageSection';
+import { PrivacySection } from '@/features/settings/system/PrivacySection';
+import { SettingFilter } from '@/features/settings/settingFilter';
 import dialogue from '../../options/GameKeys.json';
 import pickup from '../../tasks/Exploration.json';
 
@@ -34,7 +34,7 @@ vi.mock('@/utils/paths', async (original) => ({
   isTauri: () => platform.desktop,
 }));
 const platform = vi.hoisted(() => ({ desktop: false, backendOS: 'windows', controllerName: 'petit_windows' }));
-vi.mock('@/components/OptionEditor', () => ({
+vi.mock('@/components/options/OptionEditor', () => ({
   OptionEditor: ({ optionKey, globalScope }: { optionKey: string; globalScope: boolean }) =>
     globalScope ? createElement('span', { 'data-option': optionKey }) : null,
 }));
@@ -61,7 +61,7 @@ vi.mock('@/stores/appStore', () => ({
     setAllHelpImprove: () => {},
   }),
 }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }));
 
 it.each([
   ['general', 'startup'],
@@ -99,6 +99,7 @@ it('keeps the grouped desktop and web navigation in display order', () => {
     'backup',
     'network',
     'update',
+    'benchmark',
     'debug',
     'feedback',
     'about',
@@ -113,6 +114,7 @@ it('keeps the grouped desktop and web navigation in display order', () => {
     'connect',
     'connect',
     'connect',
+    'system',
     'system',
     'system',
     'system',
@@ -154,6 +156,31 @@ it.each([false, true])(
   },
 );
 
+it('locks enabling bot switches on non-loopback LAN web sessions while allowing turn-off', () => {
+  vi.stubGlobal('window', { location: { hostname: '192.168.1.20' } });
+  try {
+    delivery.botCommands = false;
+    delivery.botControl = false;
+    const offHtml = renderToStaticMarkup(createElement(BotControlCard));
+    expect(offHtml).toContain('notification.botRemoteLocalOnlyHint');
+    expect(offHtml.match(/<button[^>]*aria-label="notification\.botCommands"[^>]*>/)?.[0]).toContain('disabled=""');
+    expect(offHtml.match(/<button[^>]*aria-label="notification\.botControl"[^>]*>/)?.[0]).toContain('disabled=""');
+
+    delivery.botCommands = true;
+    delivery.botControl = false;
+    const cmdOnlyHtml = renderToStaticMarkup(createElement(BotControlCard));
+    expect(cmdOnlyHtml.match(/<button[^>]*aria-label="notification\.botCommands"[^>]*>/)?.[0]).not.toContain('disabled=""');
+    expect(cmdOnlyHtml.match(/<button[^>]*aria-label="notification\.botControl"[^>]*>/)?.[0]).toContain('disabled=""');
+
+    delivery.botCommands = true;
+    delivery.botControl = true;
+    const bothOnHtml = renderToStaticMarkup(createElement(BotControlCard));
+    expect(bothOnHtml.match(/<button[^>]*aria-label="notification\.botControl"[^>]*>/)?.[0]).not.toContain('disabled=""');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each([
   ['windows', 'petit_windows', true, false],
   ['linux', 'petit_linux_portal', false, false],
@@ -175,11 +202,13 @@ it.each([
   else expect(mac).toBe('');
 });
 
-vi.mock('@/components/settings/game/HotkeySection', () => ({ HotkeySection: () => null }));
+vi.mock('@/features/settings/game/HotkeySection', () => ({ HotkeySection: () => null }));
 
 it('splits game keys into Hotkeys and dialogue/pickup options into Task Runtime', () => {
   const runtimeHtml = renderToStaticMarkup(createElement(TaskRuntimeSection));
   const hotkeysHtml = renderToStaticMarkup(createElement(HotkeysPageSection));
+  expect(runtimeHtml.match(/data-game-language="required"/g)).toHaveLength(1);
+  expect(runtimeHtml.match(/data-game-language="chinese-text"/g)).toHaveLength(4);
   for (const key of dialogue.global_option) {
     if (key.startsWith('GameKey_')) {
       expect(hotkeysHtml).toContain(key);
@@ -237,7 +266,7 @@ it('lets the LAN WebUI change the UID cover in Privacy, and finds it only by its
 
 it('anchors the support navigation group to the bottom outside active search', () => {
   const source = readFileSync(
-    new URL('../src/components/SettingsPage.tsx', import.meta.url),
+    new URL('../src/features/settings/SettingsPage.tsx', import.meta.url),
     'utf8',
   );
   expect(source).toContain("const pinSupportBottom = !matches && index > 0 && item.group === 'support';");

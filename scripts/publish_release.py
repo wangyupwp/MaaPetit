@@ -20,6 +20,7 @@ import urllib.request
 from changelog_fragments import CANONICAL_HEADINGS, FRAGMENTS_DIR, collect_fragments
 from incremental import HISTORY_LIMIT, archive_files, build_updates, parse_semver_key, validate_snapshot
 from release import CLIENT_EMBEDDED_INPUTS, expected_client_version, re_version, verify_source
+import saved_files
 
 ROOT = Path(__file__).resolve().parents[1]
 BEIJING_TZ = timezone(timedelta(hours=8))
@@ -882,6 +883,8 @@ def prepare_release():
     client_baseline = latest_published_ancestor(published, target_version) or last_published
     maybe_bump_client_version(client_baseline)
     sync_cargo_workspace_version(expected_client_version(ROOT))
+    # What this version saves, players have from now on: every later one is held to reading it.
+    saved_files.keep(f"v{target_version}", ROOT)
     verify_source()
     release_notes(target_version, f"v{target_version}", head_sha)
 
@@ -889,6 +892,7 @@ def prepare_release():
         *RELEASE_FILES,
         *([changelog_path.relative_to(ROOT).as_posix()] if fork else []),
         *([FRAGMENTS_DIR] if (ROOT / FRAGMENTS_DIR).exists() or fragment_paths else []),
+        *([saved_files.SAVED] if (ROOT / saved_files.SAVED).exists() else []),
     ]
     status = subprocess.check_output(
         ["git", "status", "--porcelain", "--", *stage_paths], cwd=ROOT, text=True,

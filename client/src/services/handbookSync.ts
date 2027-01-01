@@ -1,6 +1,6 @@
 import { toast } from 'sonner';
 import { isTauri } from '@/utils/paths';
-import { dispatchWorkbenchProgressReload } from '@/hooks/useSaveWorkbenchProgress';
+import { tellSaved } from '@/records/device';
 
 // Keep existing readers and offline edits working. Only these progress fields leave the browser.
 const keys = [
@@ -25,12 +25,12 @@ const exchange: Exchange = async change => {
   return response.json();
 };
 
-export function createHandbookSync(storage: Storage, send: Exchange, reload: (key: string) => void) {
+export function createHandbookSync(storage: Storage, send: Exchange, reload: (key: string) => void, syncKeys = keys) {
   let revision: number | undefined;
   return async () => {
     const edits: Record<string, Edit> = {};
     const captured = new Map<string, string | null>();
-    for (const key of keys) {
+    for (const key of syncKeys) {
       const raw = storage.getItem(key);
       const base = storage.getItem('shared-base:' + key);
       captured.set(key, raw);
@@ -56,7 +56,7 @@ export function createHandbookSync(storage: Storage, send: Exchange, reload: (ke
     }
     const result = await send({ revision, edits });
     if (!result) return;
-    for (const key of keys) {
+    for (const key of syncKeys) {
       if (!Object.prototype.hasOwnProperty.call(result.values, key)) continue;
       const raw = captured.get(key);
       const current = storage.getItem(key);
@@ -86,7 +86,9 @@ export function startHandbookSync() {
     if (busy) { again = true; return; }
     busy = true;
     try {
-      sync ??= createHandbookSync(localStorage, exchange, dispatchWorkbenchProgressReload);
+      sync ??= createHandbookSync(localStorage, exchange, tellSaved,
+        // Account marks now use the host's per-account records. Never replay pre-migration lists.
+        ['maapetit-crop-meta-v1', 'maapetit-flower-inventory-v1', 'maapetit-flower-ledger-v1']);
       await sync();
       if (warned) toast.dismiss('handbook-offline');
       warned = false;
@@ -102,14 +104,14 @@ export function startHandbookSync() {
   }
   const wake = () => { void run(); };
   const timer = window.setInterval(() => { if (!document.hidden) wake(); }, 3000);
-  window.addEventListener('maapetit-progress-written', wake);
+  window.addEventListener('maapetit-device-record-saved', wake);
   window.addEventListener('online', wake);
   document.addEventListener('visibilitychange', wake);
   wake();
   return () => {
     stopped = true;
     window.clearInterval(timer);
-    window.removeEventListener('maapetit-progress-written', wake);
+    window.removeEventListener('maapetit-device-record-saved', wake);
     window.removeEventListener('online', wake);
     document.removeEventListener('visibilitychange', wake);
   };

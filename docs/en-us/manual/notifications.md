@@ -26,9 +26,9 @@ A Custom Webhook template must be valid JSON. Only literal `{title}`, `{content}
 
 ### Local and LAN Webhooks
 
-Public destinations work by default. Use the final URL for every Custom Webhook. The client connects directly without redirects or system proxies. Omit the client-managed `Host`, `Content-Length` and `Transfer-Encoding` headers.
+Public destinations work by default. Use the final URL for every Custom Webhook. The client connects directly without redirects or system proxies. Omit the client-managed `Host`, `Content-Length` and `Transfer-Encoding` headers. Other fixed official-endpoint channels (QQ Bot, Telegram, Bark, ServerChan Max and WeChat ClawBot) also forbid redirects, while following OS and environment proxy settings.
 
-For a local or LAN receiver, expand the channel on the desktop, review its URL, headers and body template, then select **Allow local network access** and confirm. Existing local channels also need approval once after upgrading. This covers both tests and automatic delivery. Paired Web clients can test the exact same configuration. Select **Revoke local access** to stop future local requests. Saving changes to these fields, changing the channel ID or deleting the channel invalidates approval.
+For a local or LAN receiver, expand the channel on the desktop, review its URL, headers and body template, then select **Allow local network access** and confirm. Existing local channels also need approval once after upgrading. This covers both tests and automatic delivery. Paired Web clients can test the exact same configuration. Select **Revoke local access** to stop future local requests. Saving changes to these fields, changing the channel ID or deleting the channel invalidates approval. Legacy task-queue Webhook GET actions only connect directly to final public URLs (no system proxy, no redirects, and 2xx required for success); use a Custom Webhook notification channel with local approval for loopback or LAN receivers.
 
 For a headless host, stop any host using the same data directory. Run `maapetitd --private-webhook allow` with the usual `--base-dir` and `--data-dir` options. Find the channel ID in `settings.externalNotification.configs`. Supply only the original values of `id`, `url`, `headers` and `body` as JSON on standard input and close the stream. Omit extra fields such as `type` and `enabled`. Do not paste `enc:v2` ciphertext. An example is `{"id":"receiver","url":"http://localhost:8080/notify","headers":"","body":"{}"}`. The command exits after the update. Restart the daemon normally. To revoke, use `--private-webhook revoke` with the same JSON. Keep credentials out of command-line arguments.
 
@@ -36,7 +36,7 @@ For a headless host, stop any host using the same data directory. Run `maapetitd
 
 The web client sends the AppSecret to the host. Use a trusted network or pair directly on the desktop when using a public network.
 
-1. On desktop or in an authorized web session, expand **QQ Bot** and choose **Bind with BotKey**. Enter the AppID and AppSecret from the QQ bot console separately, or paste `AppID:AppSecret` into either field.
+1. On desktop or in a local loopback web session, expand **QQ Bot** and choose **Bind with BotKey**. Enter the AppID and AppSecret from the QQ bot console separately, or paste `AppID:AppSecret` into either field.
 2. Select **Start pairing**. When connected, use the receiving QQ account to send the bot a direct message containing only the eight digits shown, including any leading zeros, within five minutes. Keep the card open until the recipient appears.
 3. Select **Send test**. Pairing verifies incoming direct messages. Proactive notifications also require QQ to allow the bot to initiate direct messages. If delivery fails, check delivery history and the bot’s permissions.
 
@@ -56,11 +56,13 @@ Expand the card to check permission, send a test or delete the card. Check Windo
 
 ## Choose when to receive alerts
 
+- **Run fishing totals**. Enable fishing statistics in progress and final reports to combine Six-Pond Fishing with other fishing tasks in the run, including sessions across the daily reset. A manual stop keeps earlier catches and excludes tasks still waiting or confirmed to have been cancelled before submission. Route tests and calibration are also excluded. If a fishing task ran without a verified final record, the report can still show the task result but omits fishing totals.
 - **Run reports**. Choose completion with no recorded failures, a failed task or scheduled start, and manual stop separately. If an earlier task failed, check the failure option. Resident Assist itself sends no run report. Windows users can enable hourly StarDash reminders separately.
-- **Interval notifications**. Under Fishing, use the task number to open the advanced options for the matching Coastal Patrol, Pond or Galactic Bazaar Bridge task. Only time running that task counts. A shorter run produces no progress alert. Progress covers the current session. Run totals include only sessions linked to that run. Turning off fishing statistics keeps the main report.
+- **Interval notifications**. Under Fishing, use the task number to open the advanced options for the matching Coastal Patrol, Pond, Six-Pond Fishing or Galactic Bazaar Bridge task. Only time running that task counts. A shorter run produces no progress alert. Six-pond route tests neither start the timer nor send progress alerts. If a change between a route test and fishing fails to take effect, the task keeps its active mode. Progress covers the current session. Run totals include only sessions linked to that run. Turning off fishing statistics keeps the main report.
 - **[Auto Tree Chopping](features/tree-chopping.md)**. Enable interval notifications in each task's advanced options (off by default, 30 minutes when enabled, range 1–9999). Changing the interval restarts the timer but keeps cumulative counts. Time includes waiting. Blind chopping counts action points, so it cannot tell you how much wood you earned. Fishing statistics do not affect these alerts.
-- **Special catch alerts**. Coastal Patrol and Pond send an immediate alert for a confirmed Radiant catch by default. Disabling this leaves screenshots, window effects and interval timing unchanged. See [Fishing](features/fishing.md).
+- **Special catch alerts**. Coastal Patrol, Pond and Six Ponds send an immediate alert for a confirmed Radiant catch by default. Disabling this leaves screenshots, window effects and interval timing unchanged. See [Fishing](features/fishing.md).
 - **No-catch alerts** are off by default. Enable automatic notifications, configure a channel and turn on "Alert after 5 minutes without a catch" under Advanced Options in each task for coastal patrol, pond fishing and bazaar bridge fishing. After 5 active minutes without a catch, each task alerts once at the next patrol or fishing spot check while still running. Pauses do not count. A catch restarts the timer. Changing spots does not. Automatic recovery defers the alert. Stop conditions take priority and the existing run report settings still apply.
+- **Six-Pond Fishing** also supports "Alert after 5 minutes without a catch". Enable it separately under Advanced Options for this task. Route tests and calibration never send this alert.
 
 ## Shopping and price alerts
 

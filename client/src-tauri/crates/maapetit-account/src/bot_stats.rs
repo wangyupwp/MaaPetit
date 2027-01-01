@@ -1,5 +1,5 @@
 //! Resolve one Bot query without loading other players' fishing histories.
-use super::account_rules::{account_uid, normalize_account_key, read_multi_account_stats};
+use super::account_rules::{account_uid, normalize_account_key, read_multi_account_stats, unread};
 use super::account_state::read_role;
 use super::ledger::Ledger::{Fishing, Harvest};
 use maapetit_storage::{get_app_data_dir, read_json, read_json_with};
@@ -8,7 +8,7 @@ use std::{collections::BTreeSet, fs, io::ErrorKind, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum Source {
+pub(super) enum Source {
     Default,
     Active,
     Selected,
@@ -20,8 +20,8 @@ enum Source {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BotStatsAccount {
-    account_key: Option<String>,
-    source: Source,
+    pub(super) account_key: Option<String>,
+    pub(super) source: Source,
     stale_selection: bool,
     had_ledger: bool,
 }
@@ -65,7 +65,7 @@ fn candidates(root: &Path) -> Result<BTreeSet<String>, String> {
     }
     let path = root.join("config/account_state.json");
     if file_present(&path)? {
-        let state = read_json(&path)?.ok_or("账号状态已变化。")?;
+        let state = read_json(&path).map_err(|error| unread("账号状态", error))?.ok_or("账号状态已变化。")?;
         if !state.is_object() || (!state["accounts"].is_null() && !state["accounts"].is_object()) {
             return Err("旧版账号状态格式无效。".into());
         }
@@ -92,7 +92,8 @@ fn active_account(root: &Path) -> Result<Option<String>, String> {
     if !file_present(&path)? {
         return Ok(None);
     }
-    let index = read_json(&path)?
+    let index = read_json(&path)
+        .map_err(|error| unread("账号索引", error))?
         .filter(|doc| doc.is_object())
         .ok_or("账号索引格式无效。")?;
     let Some(key) = index["active_game_account"]
@@ -137,7 +138,7 @@ struct HarvestHeader {
     _kinds: std::collections::BTreeMap<String, serde::de::IgnoredAny>,
 }
 
-fn resolve(root: &Path, selected: Option<&str>) -> Result<BotStatsAccount, String> {
+pub(super) fn resolve(root: &Path, selected: Option<&str>) -> Result<BotStatsAccount, String> {
     let (source, account_key) = choose_account(root, selected)?;
     let stale_selection =
         selected.is_some() && matches!(source, Source::Unique | Source::Multiple | Source::Missing);
@@ -146,7 +147,8 @@ fn resolve(root: &Path, selected: Option<&str>) -> Result<BotStatsAccount, Strin
         had_ledger = file_present(&Fishing.path(root, key)?)?;
         if !had_ledger && matches!(source, Source::Selected | Source::Unique) {
             let path = Harvest.path(root, key)?;
-            let header = read_json_with(&path, |text| serde_json::from_str::<HarvestHeader>(text))?;
+            let header = read_json_with(&path, |text| serde_json::from_str::<HarvestHeader>(text))
+                .map_err(|error| Harvest.unread(error))?;
             if let Some(header) = header {
                 if header.schema_version != 1
                     || !Harvest.matches(key, &header.account_key, &header.scope)

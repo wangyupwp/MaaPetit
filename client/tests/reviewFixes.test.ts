@@ -6,12 +6,13 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveDevProjectFile } from '../devProjectFiles';
 import { formatDuration } from '../src/components/FishingReportPanel';
-import { computeAnchoredPopoverStyle } from '../src/components/shell/popoverPosition';
-import { STARSEA_OPTION_B_REGIONS } from '../src/components/handbook/starseaMapAssets';
-import { StarseaMap } from '../src/components/handbook/StarseaMap';
-import { starMaps } from '../src/utils/handbookStarsea';
+import { computeAnchoredPopoverStyle } from '../src/components/ui/popoverPosition';
+import { STARSEA_OPTION_B_REGIONS } from '../src/features/starsea/starseaMapAssets';
+import { StarseaMap } from '../src/features/starsea/StarseaMap';
+import { starMaps } from '../src/catalog/handbookStarsea';
 import { applyTheme } from '../src/themes';
 import { InstallConfirmModal } from '../src/components/InstallConfirmModal';
+import { PhotoAlbumHeader } from '@/features/photo-album/PhotoAlbumHeader';
 import { useAppStore } from '../src/stores/appStore';
 import { setLanguage } from '@/i18n';
 
@@ -198,7 +199,7 @@ describe('Theme color-scheme, CSS contract & InstallConfirmModal', () => {
       const modalSrc = readFileSync(new URL('../src/components/InstallConfirmModal.tsx', import.meta.url), 'utf8');
       const appSrc = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
       const workspaceSrc = readFileSync(
-        new URL('../src/components/shell/DesktopMainWorkspace.tsx', import.meta.url),
+        new URL('../src/features/tasks/TasksPage.tsx', import.meta.url),
         'utf8',
       );
       expect(modalSrc).not.toContain('mp-welcome-prose');
@@ -216,5 +217,43 @@ describe('Theme color-scheme, CSS contract & InstallConfirmModal', () => {
         justUpdatedInfo: prev.justUpdatedInfo,
       });
     }
+  });
+});
+
+describe('Cozy Tactile Islands regression contracts', () => {
+  const source = (relative: string) => readFileSync(new URL(`../${relative}`, import.meta.url), 'utf8');
+
+  it('keeps the settings pane flexible across sections', () => {
+    expect(source('src/features/settings/SettingsPage.tsx')).toContain('frameClassName="mp-island-pane flex-1"');
+  });
+
+  it('preserves quality segment and badge contrast', () => {
+    expect(source('src/components/FishingProfitCard.tsx')).toContain('bg-text-muted/60');
+    expect(source('src/maapetit.css')).toContain('color: var(--mp-tint-text);');
+  });
+
+  it('only marks the displayed album UID as private when its digits are actually masked', () => {
+    setLanguage('zh-CN');
+    const render = (uid: string, revealUid: boolean, otherUid?: string) => {
+      const accounts = [uid, otherUid].filter((value): value is string => !!value).map((value) => ({
+        uid: value, uidDir: '', photoCount: 1, entries: [], latestTimestampMs: null, earliestTimestampMs: null,
+      }));
+      const noop = () => {};
+      return renderToStaticMarkup(createElement(PhotoAlbumHeader, {
+        source: 'game', folders: [], accounts, activeAccount: accounts[0] ?? null, revealUid,
+        totalCount: accounts.length, selectedCount: 0, visibleCount: 0, scanning: false, exporting: false,
+        displayDir: '', onSourceChange: noop, onSelectFolder: noop, onSelectAccount: noop,
+        onToggleRevealUid: noop, onPickSourceDir: noop, onRescan: noop, onExport: noop,
+      }));
+    };
+    const masked = render('123456789', false);
+    expect(masked).toContain('123***789');
+    expect(masked).toContain('UID 已脱敏');
+    expect(masked).not.toContain('123456789');
+    const revealed = render('123456789', true);
+    expect(revealed).toContain('123456789');
+    expect(revealed).not.toContain('UID 已脱敏');
+    expect(render('', false)).not.toContain('UID 已脱敏');
+    expect(render('1234', false, '123456789')).not.toContain('UID 已脱敏');
   });
 });

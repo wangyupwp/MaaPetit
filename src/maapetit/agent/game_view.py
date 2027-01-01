@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 import cv2
 import numpy as np
@@ -353,6 +353,20 @@ def scale_vertical_roi(
     return (x, y0, w, y1 - y0)
 
 
+def resolve_display_scales(
+    vertical_scale_fn: Callable[[], float] | None,
+    horizontal_scale_fn: Callable[[], float] | None,
+) -> tuple[float, float]:
+    """Resolve the current ``(vertical, horizontal)`` residual squeeze of normalized frames.
+
+    Callbacks are allowed to propagate control-flow exceptions such as ``TaskStopped``;
+    do not wrap them in a broad ``except Exception``.
+    """
+    vertical = 1.0 if vertical_scale_fn is None else float(vertical_scale_fn())
+    horizontal = 1.0 if horizontal_scale_fn is None else float(horizontal_scale_fn())
+    return min(1.0, max(0.5, vertical)), min(1.0, max(0.4, horizontal))
+
+
 def _dark_bar(band: Frame) -> bool:
     height, width = band.shape[:2]
     if height <= 0 or width <= 0:
@@ -548,6 +562,12 @@ def hud_point(runtime: Any, x: int, y: int) -> tuple[int, int]:
 def horizontal_scale_of(runtime: Any) -> float:
     """Horizontal squeeze of the runtime's current capture (1.0 when untouched)."""
     return _runtime_viewport(runtime).horizontal_scale
+
+
+def scales_of(runtime: Any) -> tuple[float, float]:
+    """Both squeezes of the runtime's current capture, across and down (1.0 when untouched), as an ``Observation`` has them."""
+    viewport = _runtime_viewport(runtime)
+    return viewport.horizontal_scale, viewport.vertical_scale
 
 
 def click_panel(runtime: Any, x: int, y: int, *, post_delay: float = 0.45) -> bool:
