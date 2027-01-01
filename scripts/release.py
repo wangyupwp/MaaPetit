@@ -596,6 +596,22 @@ def client_embedded_input_hashes() -> dict[str, str]:
     return hashes
 
 
+def copy_webview_loader(executable: Path, destination: Path) -> None:
+    """GNU WebView2 builds import the x64 loader from beside the executable."""
+    loader = executable.with_name("WebView2Loader.dll")
+    if loader.is_file():
+        shutil.copy2(loader, destination / loader.name)
+    else:
+        # Static MSVC builds need no adjacent loader. Reject incomplete GNU caches.
+        with executable.open("rb") as stream:
+            tail = b""
+            while chunk := stream.read(1024 * 1024):
+                block = tail + chunk
+                if b"WebView2Loader.dll\0" in block:
+                    raise ValueError("Dynamic WebView2 client is missing WebView2Loader.dll")
+                tail = block[-32:]
+
+
 def validate_client_cache(cache_dir: Path) -> tuple[Path, Path]:
     cache_dir = cache_dir.resolve()
     exe_path = cache_dir / "mxu.exe"
@@ -620,6 +636,7 @@ def save_client_cache(cache_dir: Path, executable: Path, licenses_dir: Path) -> 
     cache_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(executable, cache_dir / "mxu.exe")
     shutil.copy2(executable.with_name("maapetitd.exe"), cache_dir / "maapetitd.exe")
+    copy_webview_loader(executable, cache_dir)
     shutil.copytree(licenses_dir, cache_dir / "licenses/dependencies")
     meta = {
         "client_version": expected_client_version(),
@@ -853,6 +870,7 @@ def package(executable: Path, *, client_cache: Path | None = None, save_cache: P
         stage = prepare(stage, verify=False)
         shutil.copy2(executable, stage / "MaaPetit.exe")
         shutil.copy2(executable.with_name("maapetitd.exe"), stage / "maapetitd.exe")
+        copy_webview_loader(executable, stage)
         if cached_licenses is not None:
             shutil.copytree(cached_licenses, stage / "licenses/dependencies", dirs_exist_ok=True)
             print(f"Reused verified prebuilt desktop client cache: {client_cache}", flush=True)

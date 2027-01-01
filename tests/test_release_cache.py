@@ -32,6 +32,24 @@ class ReleaseCacheTests(unittest.TestCase):
         (licenses / "index.json").write_text(json.dumps(index, indent=2), encoding="utf-8")
         return licenses
 
+    def test_dynamic_webview_loader_required_and_included(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = root / "mxu.exe"
+            exe.write_bytes(b"MZ-WebView2Loader.dll\0")
+            exe.with_name("maapetitd.exe").write_bytes(b"MZ-daemon")
+            with self.assertRaisesRegex(ValueError, "missing WebView2Loader"):
+                release.copy_webview_loader(exe, root)
+            loader = exe.with_name("WebView2Loader.dll")
+            loader.write_bytes(b"loader")
+            cache = root / "cache"
+            release.save_client_cache(cache, exe, self._make_fake_licenses(root / "stage"))
+            cached, _ = release.validate_client_cache(cache)
+            stage = root / "stage"
+            release.copy_webview_loader(cached, stage)
+            self.assertEqual((stage / loader.name).read_bytes(), b"loader")
+            self.assertIn(stage / loader.name, release.staged_release_files(stage))
+
     def test_save_and_validate_client_cache_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
