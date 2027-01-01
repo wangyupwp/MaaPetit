@@ -14,7 +14,10 @@ import { createDeviceRecord, savedText, useDeviceRecord } from '@/records/device
 import type { MarksChanges, MarksRecord, OldList } from './handbookMarks';
 
 /** Handbook → where its marks were. `whole`: a thing without one was taken for not collected, unless a note says that they had begun with what a task happened to see */
-const LISTS: Readonly<Record<string, { list: string; whole?: true; seenOnly?: string }>> = {
+// The fork coordinates the browser and the old shared file in one prompt.
+let coordinated = false;
+export function coordinateOldLists() { coordinated = true; }
+export const LISTS: Readonly<Record<string, { list: string; whole?: true; seenOnly?: string }>> = {
   creature: { list: 'maapetit-creature-owned-v1', whole: true, seenOnly: 'maapetit-creature-from-bag-v1' },
   crop: { list: 'maapetit-crop-owned-v1', whole: true },
   flower: { list: 'maapetit-flower-owned-v1', whole: true },
@@ -39,7 +42,7 @@ export function oldList(key: string): string[] | null {
 type OldLists = Readonly<Record<string, OldList>>;
 
 /** All that is there, for the host; null when that is nothing */
-function oldLists(): OldLists | null {
+export function oldLists(): OldLists | null {
   const lists = Object.entries(LISTS).flatMap(([handbook, { list, whole = false, seenOnly }]) => {
     const things = oldList(list);
     return things ? [[handbook, { things, whole: whole && (seenOnly === undefined || savedText(seenOnly) === null) }] as const] : [];
@@ -49,6 +52,7 @@ function oldLists(): OldLists | null {
 
 /** Whether an account has got the lists of this browser, or the player does not want to be asked about them */
 const settled = createDeviceRecord<boolean>('maapetit-marks-for-accounts-v1', { read: Boolean });
+export const alreadySettled = () => settled.read();
 export const settle = (): boolean => settled.change(() => true);
 
 /** The accounts that the lists may be of. What was marked without an account is none */
@@ -56,7 +60,7 @@ export const namedAccounts = (accounts: AccountRecord<MarksRecord>['accounts']) 
 
 /** Give them to the only account there is. Rejects when it could not get them: it does the next time */
 export async function handOver(read: () => Promise<AccountRecord<MarksRecord>>, save: (account: string, changes: MarksChanges) => Promise<unknown>): Promise<void> {
-  const old = settled.read() ? null : oldLists();
+  const old = coordinated || settled.read() ? null : oldLists();
   if (!old) return;
   const { accountKey, accounts } = await read();
   const named = namedAccounts(accounts);
@@ -69,7 +73,7 @@ export async function handOver(read: () => Promise<AccountRecord<MarksRecord>>, 
 export function useWaitingLists(): OldLists | null {
   const done = useDeviceRecord(settled);
   return useMemo(() => {
-    const lists = done ? null : oldLists();
+    const lists = coordinated || done ? null : oldLists();
     return lists && Object.fromEntries(Object.entries(lists).map(([handbook, { things }]) => [handbook, { things, whole: false }]));
   }, [done]);
 }

@@ -2,3 +2,6 @@ export { allMarked, loadMarks, markSeen, marked, readMarks, saveMarks, tickMissi
 export { oldList } from './oldMarksStore';
 export { useOldMarks } from './useOldMarks';
 export { ticked, useEditableMarks, useHandbookMarks, useMarks } from './useHandbookMarks';
+export { useMarksStore } from './handbookMarksStore';
+export { LISTS, alreadySettled, coordinateOldLists, oldLists, settle } from './oldMarksStore';
+export type { OldList } from './handbookMarks';

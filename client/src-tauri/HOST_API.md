@@ -152,8 +152,14 @@
 
 ## Shared handbook
 
-Desktop IPC `sync_handbook` and authenticated `POST /handbook/sync` use the same
-`config/handbook/progress.json` in the host data directory. A client sends a revision
-and per-key edits with before and after values. A missing baseline imports legacy
-collections without replacing host progress. The response is a snapshot or null when
-unchanged. Cooking collections retain their existing per-game-account host records.
+Desktop IPC `sync_handbook` and authenticated `POST /handbook/sync` require
+`account` (CN followed by a colon and the numeric game UID) for normal reads and edits.
+Each UID has its own revision and `config/handbook/accounts/<uid>/progress.json`.
+Only crop notes, flower inventory and the flower ledger use this endpoint.
+Collection marks go through the upstream account record API.
+
+For migration, `inspect` reports pending legacy data. After the owner is chosen,
+`claim` backs up the original bytes to `config/handbook/progress.pre-uid.json`,
+records ownership in `migration-v2.json`, imports missing fields and returns
+the old mark lists for the upstream one-time import. A retry resumes with the
+same owner. `finish` acknowledges a completed import. The source stays intact.

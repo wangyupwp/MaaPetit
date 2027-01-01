@@ -1,4 +1,6 @@
 /** 在游戏仓库里数花：同色的花苞和花株合在一起，数到几株就是手头有几株。做完就记下，和页面还开不开着没有关系 */
+import { showsAccountInUse } from '@/records/account/store';
+import { progressOwner } from '@/records/device';
 import { create } from 'zustand';
 import i18n, { uiLanguage } from '@/i18n';
 import { flowersSeen } from '@/records/flowerInventory';
@@ -17,6 +19,11 @@ interface FlowerScanReport {
 export const useFlowerScan = create<{ report: FlowerScanReport | null }>(() => ({ report: null }));
 
 export function startFlowerScan(): Promise<void> {
+  const owner = progressOwner();
+  if (owner && !showsAccountInUse()) {
+    notifyToast('warning', '请切回游戏当前账号后再扫描花卉库存。');
+    return Promise.resolve();
+  }
   const id = String(Date.now());
   const noResult = () => new Error(i18n.t('flowerWorkbench.placement.noResult'));
   return startFlowerRun(i18n.t('flowerWorkbench.placement.check'), { mode: 'scan', scan_id: id }, async (signal) => {
@@ -31,6 +38,7 @@ export function startFlowerScan(): Promise<void> {
     const { counts, capped } = flowersSeen(found.counts);
     const count = Object.keys(counts).length;
     if (!count) throw noResult();
+    if (owner !== progressOwner() || (owner && !showsAccountInUse())) throw new Error('账号已切换，请在原账号重新扫描。');
     flowersScanned(counts);
     const message = i18n.t('flowerWorkbench.placement.synced', { count });
     sayFlowerRun(message);

@@ -1,8 +1,8 @@
-/** 手头的花留在这台设备上：怎么读，谁能改哪一样。每样改动马上照着用；没存下时玩家会看到提示，关掉以后就没有了 */
+/** 按页面所选账号保存，账号切换时重新加载。 */
 import { create } from 'zustand';
 import type { FlowerColorId, FlowerFamilyId } from '@/catalog/flowerHybrid';
 import { flowerHandbook } from '@/catalog/handbookFlowers';
-import { createDeviceRecord, createWorkingCopy, mapOf } from '@/records/device';
+import { createProgressRecord, createWorkingCopy, mapOf } from '@/records/device';
 import {
   availableFlowers, clampQty, reconcileStockNotes, stockFromTrial, updateFlowerStock, withNote,
   type FlowerInventory, type FlowersAtHand, type NoteField, type StockNote,
@@ -23,13 +23,13 @@ interface FlowerInventoryStore extends FlowersAtHand {
   clear: () => void;
 }
 
-const savedInventory = createDeviceRecord('maapetit-flower-inventory-v1', mapOf<number>((stored, key) => {
+const savedInventory = createProgressRecord('maapetit-flower-inventory-v1', mapOf<number>((stored, key) => {
   const count = typeof stored === 'number' && flowerHandbook.ids.has(key) ? clampQty(stored) : 0;
   return count > 0 ? count : null;
 }));
 
 const inRange = (count: unknown) => Number.isInteger(count) && clampQty(count as number) === count;
-const savedLedger = createDeviceRecord('maapetit-flower-ledger-v1', mapOf<StockNote>((stored, key) => {
+const savedLedger = createProgressRecord('maapetit-flower-ledger-v1', mapOf<StockNote>((stored, key) => {
   const { planted, reserve, picked, reminder, zero } = stored as StockNote;
   return flowerHandbook.ids.has(key) && [planted, reserve, picked, reminder].every(inRange) && typeof zero === 'boolean' ? stored as StockNote : null;
 }));

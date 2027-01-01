@@ -111,3 +111,11 @@ export function showAccount(account: string | null): void {
 export function taskEnded({ account = null, in_use: inUse = account === null || account === useAccounts.getState().inUse }: { account?: string | null; in_use?: boolean }): void {
   showAccount(inUse ? null : account);
 }
+
+/** Companion device records must change scope in the same turn as the account records. */
+export function followShown(show: (account: string | null) => void) {
+  show(useAccounts.getState().shown);
+  return useAccounts.subscribe((next, prev) => {
+    if (next.shown !== prev.shown) show(next.shown);
+  });
+}

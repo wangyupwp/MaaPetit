@@ -1,5 +1,9 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { startHandbookSync } from './services/handbookSync';
+import { startHandbookSync } from './flows/handbookMigration';
+import { setProgressAccount } from './records/device';
+import { followShown } from './records/account/store';
+import { coordinateOldLists } from './records/marks/store';
+import { HandbookMigrationDialog } from './components/HandbookMigrationDialog';
 import { ShellProvider } from '@/components/shell/ShellContext';
 import { DesktopAppShell } from '@/components/shell/DesktopAppShell';
 import { usePageMemory } from '@/components/shell/pageMemory';
@@ -61,6 +65,9 @@ const LazyVersionWarningModal = lazy(async () => {
   const module = await import('./components/app/VersionWarningModal');
   return { default: module.VersionWarningModal };
 });
+
+followShown(setProgressAccount);
+coordinateOldLists();
 
 function App() {
   useEffect(startHandbookSync, []);
@@ -160,6 +167,7 @@ function App() {
   // 队列宽度与页边距），因此跨断点缩放时展开态宽度不会跳变，导航名称也不会被截断。
   const globalModals = (
     <>
+      <HandbookMigrationDialog />
       <Suspense fallback={null}><ItemLabelStatus /></Suspense>
       {projectInterface?.welcome && setupVersion >= SETUP_VERSION && (
         <Suspense

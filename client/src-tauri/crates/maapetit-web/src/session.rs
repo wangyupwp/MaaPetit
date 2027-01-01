@@ -1896,8 +1896,8 @@ mod tests {
         let sessions = Arc::new(Sessions::default());
         let key = sessions.redeem(&sessions.issue(), "browser").unwrap();
         let app = router(state(sessions));
-        let desktop = serde_json::json!({"edits":{
-            "maapetit-crop-owned-v1":{"after":[1,2]}
+        let desktop = serde_json::json!({"account":"CN:123","edits":{
+            "maapetit-flower-inventory-v1":{"after":{"rose:red":2}}
         }});
         handbook::sync(serde_json::from_value(desktop).unwrap()).await.unwrap();
         let req = axum::http::Request::post("/api/handbook/sync")
@@ -1905,16 +1905,16 @@ mod tests {
             .header("origin", "http://127.0.0.1:12701")
             .header("cookie", format!("maapetit_session={key}"))
             .header("content-type", "application/json")
-            .body(Body::from(r#"{"edits":{"maapetit-crop-owned-v1":{"after":[2,3]}}}"#))
+            .body(Body::from(r#"{"account":"CN:123","edits":{"maapetit-flower-inventory-v1":{"after":{"rose:white":3}}}}"#))
             .unwrap();
         let response = app.oneshot(req).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let bytes = axum::body::to_bytes(response.into_body(), 65536).await.unwrap();
         let web: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        let read = handbook::sync(Default::default()).await.unwrap();
+        let read = handbook::sync(serde_json::from_value(serde_json::json!({"account":"CN:123"})).unwrap()).await.unwrap();
         assert_eq!(web, serde_json::to_value(read).unwrap());
-        assert_eq!(web["values"]["maapetit-crop-owned-v1"], serde_json::json!([1,2,3]));
-        assert!(root.path().join("config/handbook/progress.json").is_file());
+        assert_eq!(web["values"]["maapetit-flower-inventory-v1"], serde_json::json!({"rose:red":2,"rose:white":3}));
+        assert!(root.path().join("config/handbook/accounts/123/progress.json").is_file());
     }
 
     // In-process requests skip the listener. Model the same loopback peer as the test host.
