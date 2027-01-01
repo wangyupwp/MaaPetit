@@ -2158,7 +2158,7 @@ export default {
     enabled: '启用服务',
     enabledHint: '关闭后内置 Web 服务器将不会启动（重启生效）',
     port: '监听端口',
-    portHint: '可填写 1–65535 的端口号，重启后生效。留空或指定端口不可用时，自动从 26000–29999 随机选择可用端口。实际端口以当前访问地址为准。',
+    portHint: '自定义 Web 服务器监听端口（默认 12701，重启生效）',
     allowLanAccess: '允许局域网访问',
     publicOrigin: '公网访问域名（反向代理）',
     publicOriginHint: '经可信反向代理 / 隧道访问时填写对外域名（如 https://maa.example.com），仅放行该域名对应的 Host 与 Origin；与「允许局域网访问」相互独立，反代直连本机监听地址即可，无需开放 LAN；留空即显式关闭且不回退环境变量（重启生效）',

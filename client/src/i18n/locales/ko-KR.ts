@@ -2176,7 +2176,7 @@ export default {
     enabled: '서버 활성화',
     enabledHint: '비활성화하면 내장 Web 서버가 시작되지 않습니다 (재시작 필요)',
     port: '수신 포트',
-    portHint: '포트(1–65535)는 재시작 후 적용됩니다. 비워 두거나 사용할 수 없으면 26000–29999 중 임의로 선택합니다. 현재 주소에서 실제 포트를 확인하세요.',
+    portHint: 'Web 서버 수신 포트를 사용자 지정합니다 (기본값 12701, 재시작 필요)',
     allowLanAccess: 'LAN 접근 허용',
     publicOrigin: '공개 Origin (역방향 프록시)',
     publicOriginHint: '신뢰할 수 있는 역방향 프록시 / 터널로 접속할 때 공개 Origin(예: https://maa.example.com)을 입력하세요. LAN 접근과 독립적이며 프록시가 로컬 리스너에 직접 연결되므로 LAN을 열 필요가 없습니다. 비움은 명시적 비활성화이며 환경 변수로 대체되지 않습니다(재시작 필요)',

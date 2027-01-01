@@ -255,8 +255,7 @@ export function createPreferencesSlice(set: AppStore['setState'], get: AppStore[
     // Web 服务器启用开关（需重启生效）
     setWebServerEnabled: (enabled) => set({ webServerEnabled: enabled }),
 
-    // Web 服务器端口（默认 12701，需重启生效）
-    webServerPort: 0,
+    // Web 服务器端口（需重启生效）
     setWebServerPort: (port) => set({ webServerPort: port }),
 
     // 可信公网 Origin（反向代理 / 隧道，需重启生效）

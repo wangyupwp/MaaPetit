@@ -2185,7 +2185,7 @@ export default {
     enabled: 'Enable Server',
     enabledHint: 'When disabled, the built-in web server will not start (restart required)',
     port: 'Listening Port',
-    portHint: 'Enter a port (1–65535) and restart. If blank or unavailable, a free port from 26000–29999 is chosen at random. Check the current address for the active port.',
+    portHint: 'Custom Web server listening port (default 12701, restart required)',
     allowLanAccess: 'Allow LAN Access',
     publicOrigin: 'Public Origin (Reverse Proxy)',
     publicOriginHint: 'Origin allowed through a trusted reverse proxy / tunnel (e.g. https://maa.example.com). Independent of LAN access: a proxy can reach the loopback listener without enabling LAN. Empty explicitly disables it without falling back to the environment variable (restart required).',

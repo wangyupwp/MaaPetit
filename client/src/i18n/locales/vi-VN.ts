@@ -2070,7 +2070,7 @@ export default {
     enabled: 'Bật máy chủ',
     enabledHint: 'Khi tắt, máy chủ web tích hợp sẽ không khởi động (cần khởi động lại)',
     port: 'Cổng lắng nghe',
-    portHint: 'Nhập cổng (1–65535) rồi khởi động lại. Nếu để trống hoặc cổng không khả dụng, ứng dụng chọn ngẫu nhiên cổng từ 26000–29999. Kiểm tra địa chỉ hiện tại để biết cổng đang dùng.',
+    portHint: 'Cổng lắng nghe tùy chỉnh của máy chủ Web (mặc định 12701, cần khởi động lại)',
     allowLanAccess: 'Cho phép truy cập qua LAN',
     publicOrigin: 'Origin công khai (Reverse Proxy)',
     publicOriginHint: 'Nhập Origin công khai khi truy cập qua reverse proxy / tunnel đáng tin cậy (vd: https://maa.example.com). Độc lập với truy cập LAN: proxy có thể kết nối trực tiếp tới listener cục bộ mà không cần mở LAN. Để trống là tắt rõ ràng, không quay lại biến môi trường (cần khởi động lại)',

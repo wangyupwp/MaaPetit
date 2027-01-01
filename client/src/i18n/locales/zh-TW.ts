@@ -2159,7 +2159,7 @@ export default {
     enabled: '啟用服務',
     enabledHint: '關閉後內建 Web 伺服器將不會啟動（重啟生效）',
     port: '監聽連接埠',
-    portHint: '可輸入 1–65535 的連接埠，重啟後生效。留空或指定連接埠無法使用時，從 26000–29999 隨機選擇可用連接埠。請以目前存取位址為準。',
+    portHint: '自訂 Web 伺服器監聽連接埠（預設 12701，重啟生效）',
     allowLanAccess: '允許區域網路存取',
     publicOrigin: '公開存取網域（反向代理）',
     publicOriginHint: '經可信反向代理 / 隧道存取時填寫對外網域（如 https://maa.example.com），僅放行該網域對應的 Host 與 Origin；與「允許區域網路存取」相互獨立，反代直連本機監聽位址即可，無需開放 LAN；留空即明確關閉且不回退環境變數（重啟生效）',

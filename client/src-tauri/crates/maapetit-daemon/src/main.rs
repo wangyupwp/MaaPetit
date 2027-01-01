@@ -129,7 +129,7 @@ fn resolve_web_settings(cli: &Cli, config: &serde_json::Value) -> WebSettings {
     let desktop = WebSettings::desktop(config);
     WebSettings {
         enabled: !cli.no_web,
-        port: cli.port.unwrap_or(if desktop.port == 0 { maapetit_web::DEFAULT_PORT } else { desktop.port }),
+        port: cli.port.unwrap_or(desktop.port),
         allow_lan: cli.allow_lan,
         public_origin: desktop.public_origin,
         public_origin_source: desktop.public_origin_source,
