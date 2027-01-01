@@ -1912,7 +1912,7 @@ export default {
     enabled: 'Bật máy chủ',
     enabledHint: 'Khi tắt, máy chủ web tích hợp sẽ không khởi động (cần khởi động lại)',
     port: 'Cổng lắng nghe',
-    portHint: 'Cổng lắng nghe tùy chỉnh của máy chủ Web (mặc định 12701, cần khởi động lại)',
+    portHint: 'Nhập cổng (1–65535) rồi khởi động lại. Nếu để trống hoặc cổng không khả dụng, ứng dụng chọn ngẫu nhiên cổng từ 26000–29999. Kiểm tra địa chỉ hiện tại để biết cổng đang dùng.',
     allowLanAccess: 'Cho phép truy cập qua LAN',
     allowLanAccessHint: 'HTTP không mã hóa. Chỉ dùng trên mạng đáng tin cậy.',
     lanWarningTitle: 'Cho phép truy cập qua LAN bằng HTTP?',

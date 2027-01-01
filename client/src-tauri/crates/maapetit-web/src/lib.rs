@@ -53,8 +53,6 @@ pub use server::{ServerHandle, WebServer, WebSettings};
 pub use session::SessionSnapshot;
 /// Web 服务器默认监听端口
 pub const DEFAULT_PORT: u16 = 12701;
-/// 端口搜索范围上限
-const MAX_PORT_ATTEMPTS: u16 = 10;
 
 /// 创建并绑定不可被子进程继承的异步 TcpListener。
 ///

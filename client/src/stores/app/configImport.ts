@@ -450,7 +450,7 @@ export function prepareConfigImport(
     tcpCompatMode: config.settings.tcpCompatMode ?? false,
     allowLanAccess: config.settings.allowLanHttp === true,
     webServerEnabled: config.settings.webServerEnabled ?? false,
-    webServerPort: config.settings.webServerPort ?? 12701,
+    webServerPort: config.settings.webServerPort ?? 0,
     autoStartInstanceId: config.settings.autoStartInstanceId,
     autoRunOnLaunch: config.settings.autoRunOnLaunch ?? false,
     autoStartRemovedInstanceName: config.settings.autoStartRemovedInstanceName,

@@ -2027,7 +2027,7 @@ export default {
     enabled: 'Enable Server',
     enabledHint: 'When disabled, the built-in web server will not start (restart required)',
     port: 'Listening Port',
-    portHint: 'Custom Web server listening port (default 12701, restart required)',
+    portHint: 'Enter a port (1–65535) and restart. If blank or unavailable, a free port from 26000–29999 is chosen at random. Check the current address for the active port.',
     allowLanAccess: 'Allow LAN Access',
     pair: 'Generate pairing code',
     logout: 'Sign out',

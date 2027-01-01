@@ -8,7 +8,7 @@ use tokio::{net::TcpListener, task::JoinHandle};
 pub struct WebSettings {
     /// Desktop opt-in or daemon default.
     pub enabled: bool,
-    /// Preferred nonzero port.
+    /// Preferred port. Zero requests automatic selection on desktop.
     pub port: u16,
     /// Requested network scope.
     pub allow_lan: bool,
@@ -22,8 +22,7 @@ impl WebSettings {
             port: settings["webServerPort"]
                 .as_u64()
                 .and_then(|v| u16::try_from(v).ok())
-                .filter(|&v| v != 0)
-                .unwrap_or(DEFAULT_PORT),
+                .unwrap_or_default(),
             allow_lan: settings["allowLanHttp"].as_bool().unwrap_or(false),
         }
     }
@@ -38,6 +37,42 @@ pub struct WebServer {
     pub(super) address: SocketAddr,
 }
 
+/// Bind directly so another process cannot claim the port between probing and use.
+fn bind_desktop_port<T>(
+    ip: Ipv4Addr,
+    preferred: u16,
+    mut bind: impl FnMut(SocketAddr) -> io::Result<T>,
+) -> io::Result<T> {
+    use rand::seq::SliceRandom;
+    if preferred != 0 {
+        match bind(SocketAddr::from((ip, preferred))) {
+            Ok(listener) => return Ok(listener),
+            Err(error) => {
+                log::warn!("Web port {preferred} unavailable ({error}); selecting a random port")
+            }
+        }
+    }
+    let mut ports: Vec<u16> = (26000..=29999).collect();
+    ports.shuffle(&mut rand::thread_rng());
+    for port in ports.into_iter().filter(|&port| port != preferred) {
+        match bind(SocketAddr::from((ip, port))) {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                continue
+            }
+            result => return result,
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AddrInUse,
+        "No available TCP port in 26000–29999",
+    ))
+}
+
 impl WebServer {
     /// Only the desktop owns a bundled FRPC. The daemon keeps its original listener.
     pub fn attach_frpc(&mut self, controller: &mut frpc::Controller) {
@@ -48,13 +83,13 @@ impl WebServer {
     /// A successful return guarantees the port was acquired.
     pub async fn bind(
         settings: WebSettings,
-        fallback: bool,
+        desktop_port_policy: bool,
         app_config: Arc<AppConfigState>,
         maa_state: Arc<MaaState>,
         events: Arc<EventBus>,
         aggregator: Arc<AggregatorState>,
     ) -> io::Result<Self> {
-        if !settings.enabled || settings.port == 0 {
+        if !settings.enabled || (!desktop_port_policy && settings.port == 0) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "disabled listener or zero port",
@@ -65,18 +100,10 @@ impl WebServer {
         } else {
             Ipv4Addr::LOCALHOST
         };
-        let mut port = settings.port;
-        let end = if fallback {
-            port.saturating_add(MAX_PORT_ATTEMPTS - 1)
+        let listener = if desktop_port_policy {
+            bind_desktop_port(ip, settings.port, bind_non_inheritable_listener)?
         } else {
-            port
-        };
-        let listener = loop {
-            match bind_non_inheritable_listener(SocketAddr::from((ip, port))) {
-                Ok(listener) => break listener,
-                Err(e) if e.kind() == io::ErrorKind::AddrInUse && port < end => port += 1,
-                Err(e) => return Err(io::Error::new(e.kind(), format!("bind {ip}:{port}: {e}"))),
-            }
+            bind_non_inheritable_listener(SocketAddr::from((ip, settings.port)))?
         };
         let address = listener.local_addr()?;
         let sessions_path = app_config.data().join("config/web-devices.json");
@@ -227,5 +254,65 @@ mod tests {
         assert!(bind_non_inheritable_listener(addr).is_err());
         handle.stop().await.unwrap();
         bind_non_inheritable_listener(addr).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod random_port_tests {
+    use super::*;
+
+    #[test]
+    fn prefers_explicit_port_and_skips_it_after_failure() {
+        let ip = Ipv4Addr::LOCALHOST;
+        assert_eq!(
+            bind_desktop_port(ip, 13701, |a| Ok(a.port())).unwrap(),
+            13701
+        );
+        let mut calls = Vec::new();
+        let selected = bind_desktop_port(ip, 26001, |addr| {
+            calls.push(addr.port());
+            if calls.len() == 1 {
+                Err(io::ErrorKind::AddrInUse.into())
+            } else {
+                Ok(addr.port())
+            }
+        })
+        .unwrap();
+        assert_eq!(calls, [26001, selected]);
+        assert_ne!(selected, 26001);
+        assert!((26000..=29999).contains(&selected));
+        assert_eq!(WebSettings::desktop(&serde_json::json!({})).port, 0);
+    }
+
+    #[test]
+    fn skips_reserved_and_busy_ports_without_repeats() {
+        let mut seen = std::collections::BTreeSet::new();
+        let result = bind_desktop_port(Ipv4Addr::UNSPECIFIED, 0, |addr| {
+            assert!(addr.ip().is_unspecified());
+            assert!(seen.insert(addr.port()));
+            Err::<(), _>(io::Error::from(if seen.len().is_multiple_of(2) {
+                io::ErrorKind::PermissionDenied
+            } else {
+                io::ErrorKind::AddrInUse
+            }))
+        });
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AddrInUse);
+        assert!(seen.into_iter().eq(26000..=29999));
+    }
+
+    #[test]
+    fn binds_loopback_after_denial() {
+        let mut first = true;
+        let socket = bind_desktop_port(Ipv4Addr::LOCALHOST, 12701, |addr| {
+            if std::mem::take(&mut first) {
+                assert_eq!(addr.port(), 12701);
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            std::net::TcpListener::bind(addr)
+        })
+        .unwrap();
+        let addr = socket.local_addr().unwrap();
+        assert!(addr.ip().is_loopback());
+        assert!((26000..=29999).contains(&addr.port()));
     }
 }
