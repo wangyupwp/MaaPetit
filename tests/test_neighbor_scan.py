@@ -710,6 +710,13 @@ def test_the_list_is_that_of_the_handbook():
 
 def test_ci_checks_the_list_when_only_the_handbook_changes():
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    if "filters: |" not in workflow:
+        # Manual CI runs every Python test, including handbook changes.
+        assert "  workflow_dispatch:" in workflow
+        job = workflow.split("  python-checks:", 1)[1].split("\n  client-checks:", 1)[0]
+        assert "    if:" not in job and "needs.changes" not in job
+        assert re.search(r"run: uv run --frozen pytest(?: -[^\n]*)?$", job, re.MULTILINE)
+        return
     [python] = re.findall(r"^ +python:\n((?: +- '.*'\n)+)", workflow, re.MULTILINE)
     assert any(fnmatch("client/src/data/handbook/neighbors.json", pattern) for pattern in re.findall(r"'(.*)'", python))
 

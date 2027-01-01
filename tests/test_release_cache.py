@@ -48,7 +48,7 @@ class ReleaseCacheTests(unittest.TestCase):
             stage = root / "stage"
             release.copy_webview_loader(cached, stage)
             self.assertEqual((stage / loader.name).read_bytes(), b"loader")
-            self.assertIn(stage / loader.name, release.staged_release_files(stage))
+            self.assertIn((stage / loader.name).resolve(), release.staged_release_files(stage))
 
     def test_save_and_validate_client_cache_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -52,7 +52,7 @@ type AsIs<Key extends keyof AppSettings> = Own<Key> & {
 
 /** The file has these as the store has them, and under the same name */
 export const SAVED_AS_IS = {
-  theme: { first: 'light', own: 'appearance' },
+  theme: { first: 'light', own: 'appearance', check: value => value === 'light' || value === 'dark' ? value : 'system' },
   language: { first: 'system', own: 'appearance' },
   backgroundImage: { fallback: undefined, own: 'appearance' },
   backgroundOpacity: { fallback: 50, own: 'appearance' },

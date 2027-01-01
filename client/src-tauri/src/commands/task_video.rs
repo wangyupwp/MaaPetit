@@ -772,7 +772,9 @@ mod tests {
                 done.send(result.unwrap_err().kind()).unwrap();
             })
             .unwrap();
-        started.recv_timeout(TIMEOUT).unwrap();
+        // Launching two test processes may take longer on a busy Windows host.
+        // Keep the shutdown deadline below independent of process startup.
+        started.recv_timeout(Duration::from_secs(12)).unwrap();
         hub.0.lock().unwrap().finish("game");
         let start = Instant::now();
         hub.shutdown_with_timeout(Duration::from_millis(40));

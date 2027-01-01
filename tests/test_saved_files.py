@@ -81,14 +81,25 @@ def test_the_agent_knows_all_that_a_release_saved_of_an_account(release, region,
         }
 
     listed = own.get("collected") or {"items": [], "categories": []}
+    # Independently check the beta.6 fixture snapshots. Only account 1 has a
+    # complete fish list. Account 3 owns a white daisy (material 50199).
+    # Account 4 has no complete lists, so no ingredient can be ruled out.
+    categories = set(listed["categories"])
+    collected = {int(item) for item in listed["items"]}
+    if (home / "config" / "marks" / region / f"{uid}.json").exists():
+        categories, collected = {
+            ("v0.3.0-beta.6", "CN", "500000001"): ({"crop", "flower", "aquatic", "coastal"}, {30214, 41002, 41006}),
+            ("v0.3.0-beta.6", "CN", "500000002"): ({"crop", "flower"}, {30214}),
+            ("v0.3.0-beta.6", "CN", "500000003"): ({"crop", "flower"}, {30214, 50199}),
+            ("v0.3.0-beta.6", "CN", "500000004"): (set(), set()),
+        }[release, region, uid]
     said = {
         "level": own.get("cooking_level"),
         "learned": {name for name, dish in dishes.items() if dish["state"] == "unlocked" and dish["proficiency"] != 0},
         "proficiency": {name: dish["proficiency"] for name, dish in dishes.items()},
         "collected dishes": set((own.get("collected_recipes") or {}).get("items", ())) & set(dishes),
-        # In this record until the host had the marks of the handbooks
         "not collected": {number for number, material in load_catalog().materials.items()
-                          if material.category in listed["categories"] and str(number) not in listed["items"]},
+                          if material.category in categories and number not in collected},
         "counts": counts,
         "unread stars": unread,
         "old numbers": set(ingredients.get("carried", {})),

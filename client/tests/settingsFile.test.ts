@@ -178,6 +178,10 @@ describe('the settings that are saved now', () => {
     await expect(inFile(writes)).toMatchFileSnapshot('../../tests/fixtures/saved/today/settings.json');
   });
 
+  it.each([undefined, null, 'obsolete', 'dark', 'light', 'system'])('normalizes imported theme %s', theme => {
+    expect(read({ file: { theme } }).has.theme).toBe(theme === 'dark' || theme === 'light' ? theme : 'system');
+  });
+
   it('are not saved again only because they were read, here or when another window has changed the file', async () => {
     const { importConfig } = useAppStore.getState();
     read({ file: CHANGED });

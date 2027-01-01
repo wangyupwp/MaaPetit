@@ -53,7 +53,7 @@ export function accentOrbBackground(
   { accent, secondary }: AccentOrbColors,
   mode: OrbMode,
 ): string {
-  const light = ORB_LIGHT[mode];
+  const light = ORB_LIGHT[mode] ?? ORB_LIGHT.light;
   const second = secondary ?? accent;
   return [
     `radial-gradient(circle at ${light.accentCenter} in oklab, ${accent} 0%, color-mix(in oklab, ${accent} ${light.accentOpacity}%, transparent) 28%, transparent 58%)`,
